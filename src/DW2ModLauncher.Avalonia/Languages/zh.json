@@ -498,6 +498,7 @@
   "CatalogKind_translation": "本地化模组",
   "CatalogKind_font": "字体模组",
   "CatalogKind_art": "美术模组",
+  "CatalogKind_empty": "空模组",
   "CatalogSortSubscribers": "订阅人数最多",
   "CatalogSortDownloads": "下载次数最多",
   "CatalogSortRecent": "最近发布",
