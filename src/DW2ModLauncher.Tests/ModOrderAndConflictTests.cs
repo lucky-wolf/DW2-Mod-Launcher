@@ -141,6 +141,22 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void Analyze_TextFileTranslatedByOneLanguageMod_IsNotACollision()
+        {
+            ModInfo xl = MakeMod("xl", ("SystemNames.txt", "names"), ("Data/Ships.xml", "A"));
+            ModInfo ja = MakeMod("ja", ("SystemNames.txt", "namae"), ("dw2modlauncher.json", "{ \"language\": \"ja\" }"));
+            ModInfo other = MakeMod("other", ("SystemNames.txt", "more names"), ("Data/Ships.xml", "B"));
+
+            // the translation of XL's names is no collision; its XML (a mod with no language) still is
+            Assert.Empty(ConflictAnalyzer.Analyze(new[] { xl, ja }, m => true));
+            Assert.Equal(new[] { Path.Combine("data", "ships.xml"), "systemnames.txt" }.OrderBy(x => x), ConflictAnalyzer.Analyze(new[] { xl, other }, m => true).Keys.OrderBy(x => x));
+            // two language mods shipping one file, or a language mod with no one it translates, still collide
+            ModInfo ru = MakeMod("ru", ("SystemNames.txt", "imena"), ("dw2modlauncher.json", "{ \"language\": \"ru\" }"));
+            Assert.Single(ConflictAnalyzer.Analyze(new[] { ja, ru }, m => true));
+            Assert.Empty(ConflictAnalyzer.Analyze(new[] { ja }, m => true));
+        }
+
+        [Fact]
         public void Analyze_IdenticalMixedCaseFiles_AreRecognisedAsIdentical()
         {
             // Paths are compared lowercased; hashing must still find "Data/Ships.xml" on a case-sensitive filesystem.

@@ -128,6 +128,23 @@ Common keyed list items: `ResourceQuantity` (`ResourceId`), `Component` (`Compon
 - **File paths** (textures, sounds) are not checked; a wrong path fails when the game loads the asset. Ship your assets in the mod.
 - Not supported: patching "every Rail Gun" at once, arithmetic like "+20%", creating whole new entities (use normal data files).
 
+## When the entity may be absent
+
+A patch whose entity no loaded data defines (`Race id=99 is not defined by any loaded ...`) is an **error** by default: it counts as
+skipped and the in-game status line shows the amber patch warning. Often that is exactly wrong. A translation of the base game
+patches entities another mod (XL, say) has dropped, and that is normal, not a mistake. Say what it means with `onMissing`, one of:
+
+- `error`: skipped, counted, flagged in the game (the default).
+- `warning`: logged as a warning, nothing counted as skipped.
+- `info`: logged as info only; the patch simply had nothing to translate.
+
+Three places, the most specific wins: on the entity (`<ShipHull id="1323" onMissing="info">`), on the file's root element
+(`<ArrayOfShipHull onMissing="info">`), and for the whole mod in `dw2modlauncher.json` (`"patchMissing": "info"`). The launcher's
+translation shortcut writes `"patchMissing": "info"` into every translation mod it creates. It covers an entity no data defines, and a
+list item or plain value the patch addresses by `id` or by value that the entity does not have (`BonusRange id=ColonyDefense: no such
+item`, after another mod dropped that item); the setting is the one of the entity it sits in. A wrong field name, a bad `id` syntax, an
+ambiguous `id` or an `index` beyond the list is still an error: those are mistakes in the patch, not data that is absent. A value that is not one of the three is reported, never guessed.
+
 ## When something does not work
 
 A problem never stops the game from loading: the faulty item is skipped, everything else still applies, and the cause is
@@ -140,6 +157,8 @@ patches/races.xml:12: error: <Bonus> is a list item of <Bonuses>; say which one:
 patches/races.xml:14: error: Race id=3 > PreferredGovernmentIds > short index=9: list has 1 item(s) (valid: 1..1)
 patches/races.xml: 9 applied, 0 unchanged, 5 skipped
 ```
+
+An entity that is missing under `onMissing="warning"` or `"info"` is logged as `warning:` or `info:` instead of `error:` and is not counted in the `skipped` tally.
 
 Every change that was applied is logged as `old -> new`, so you can confirm what happened. "unchanged" means the value was
 already what you wrote. The usual causes of a patch that "does nothing": a typo in a field name, the wrong `id`, the file
@@ -169,14 +188,30 @@ mods at once, and the result is an ordinary patch mod (see above), so it holds o
 by its key. At load time the patches are applied in load order to the XML as it is read, and each one overwrites only the
 field it names. Everything else in the game's or the mods' files is left as it is. So when the game or a mod later changes,
 adds or removes other data, or changes the English text of a line you did not translate, the translation neither breaks nor
-needs regenerating; only a line whose entity was removed (logged as a skipped patch, see above) or whose English text you
-want to follow needs a look. To pick up newly added text, run the shortcut again and keep only the new entries.
-The interface and other plain-text strings live in `.txt` files, which the game replaces as a whole file. The shortcut
-copies them into the mod folder at the same path (`GameText.txt` and any `GameText_*.txt` a mod adds, `Hints.txt`, `SystemNames.txt`, `dialog/*.txt`,
-`Galactopedia/**/*.txt`). Each line is `KEY ;text`: translate only the text after the semicolon and leave the key alone.
-Keep the file names: the game finds them by name. `GameText.txt` and `SystemNames.txt` are picked up by the game itself; the game
-reads `Hints.txt`, `dialog/*.txt` and `Galactopedia/**/*.txt` straight from its data folder, so the launcher's loader serves
-your copies instead (logged in `dw2modlauncher-textfiles.log` in the log folder). The last mod in load order wins for each file.
+needs regenerating; only a line whose entity was removed or whose English text you want to follow needs a look. The shortcut
+sets `"patchMissing": "info"` in the new mod (see [When the entity may be absent](#when-the-entity-may-be-absent)), so a patch
+for an entity that is not loaded (another mod replaced it, or an optional mod is not installed) is logged as information and does
+not count as a skipped patch. Set it on any translation of a base game or of optional mods. Leave it off for a translation of a mod
+that is always loaded with it, so that an entity that mod removed shows up as the stale translation it is. To pick up newly added
+text, run the shortcut again and keep only the new entries.
+
+The interface and other plain-text strings live in `.txt` files. The shortcut copies them into the mod folder, each line
+`KEY ;text`: translate only the text after the semicolon and leave the key alone.
+
+**The language suffix means merging.** The game loads every `GameText*.txt` and merges them, so the shortcut names the
+translated `GameText.txt` `GameText_<code>.txt` (and a mod's `GameText_XL.txt` `GameText_XL_<code>.txt`). Keep the suffix on every
+GameText file of a translation: a file with the same name as the game's or another mod's replaces that whole file instead of
+adding to it, and every key you did not translate then disappears instead of showing in English. The files that replace on purpose
+keep their plain names: `SystemNames.txt` (a list of names, not text to merge: yours replaces the game's), `dialog/*.txt` and
+`Galactopedia/**/*.txt` (the game finds them by path or title). The game reads `Hints.txt`, `dialog/*.txt` and
+`Galactopedia/**/*.txt` straight from its data folder, so the launcher's loader serves your copies instead (logged in
+`dw2modlauncher-textfiles.log` in the log folder). The last mod in load order wins for each file. A mod that declares its
+`"language"` (say `ja`) should name its hints `Hints_ja.txt`, like `GameText_ja.txt`; the loader serves that as `Hints.txt`, looking
+for it first and falling back on the plain `Hints.txt`. A `Hints_` file of any other language is not read.
+
+**File conflicts.** The launcher's conflict check compares the files of enabled mods. A text file that exactly one mod
+declaring a `"language"` shares with mods that declare none (`SystemNames.txt`, say) is that mod translating it, so it is not
+reported. Two language mods shipping the same file, or text files shared only by mods without a language, still are.
 
 **Galactopedia articles.** Each article is a `.txt` file in `Galactopedia/GameConcepts` or `Galactopedia/GameScreens`, and the
 file name (without `.txt`) is the article's title in the game. Any mod can add articles by putting files there; a file with the
@@ -201,7 +236,9 @@ English fragments inside the game's code, so no text file reaches it.
 
 ### Declaring the language
 
-Add `"language": "<code>"` to the mod's `dw2modlauncher.json` (the code of a launcher language pack, such as `ru` or `ja`) and the launcher's in-game widget and Mods menu speak that language while the mod is enabled. The Localization Mod shortcut writes it for you when the language you type matches a pack. See [Mod Status Line.md](Mod%20Status%20Line.md).
+Add `"language": "<code>"` to the mod's `dw2modlauncher.json` (the code of a launcher language pack, such as `ru` or `ja`) and the launcher's in-game widget and Mods menu speak that language while the mod is enabled. The Localization Mod shortcut writes it for you when the language you type matches a pack, together with
+`"patchMissing": "info"`. Declaring a language also makes `Hints_<code>.txt` work and keeps the mod's translated text files out of the
+file-conflict report (above). See [Mod Status Line.md](Mod%20Status%20Line.md).
 
 ### Fonts for non-Latin languages
 

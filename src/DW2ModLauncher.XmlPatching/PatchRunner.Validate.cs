@@ -10,6 +10,14 @@ namespace DW2ModLauncher.XmlPatching
     {
         private void ValidateFile(PatchFile f, SchemaRoot schema)
         {
+            foreach (XAttribute a in f.Doc.Root.Attributes())
+            {
+                if (a.IsNamespaceDeclaration) continue;
+                if (a.Name.LocalName != "onMissing")
+                    Report.Add(Severity.Error, f.Path, LineOf(f.Doc.Root), "unknown attribute '" + a.Name.LocalName + "' on <" + f.Doc.Root.Name.LocalName + "> (known: onMissing)" + Suggest(a.Name.LocalName, new[] { "onMissing" }));
+                else if (!MissingModes.Contains(a.Value))
+                    Report.Add(Severity.Error, f.Path, LineOf(f.Doc.Root), "onMissing=\"" + a.Value + "\" is not valid (use error, warning or info)" + Suggest(a.Value, MissingModes));
+            }
             if (!_keys.TryGetKey(schema.EntityElement, out string keyField))
             {
                 foreach (XElement e in f.Doc.Root.Elements())
@@ -54,9 +62,18 @@ namespace DW2ModLauncher.XmlPatching
             {
                 if (a.IsNamespaceDeclaration) continue;
                 string name = a.Name.LocalName;
+                if (name == "onMissing" && e.Parent == f.Doc.Root)
+                {
+                    if (!MissingModes.Contains(a.Value))
+                    {
+                        Fail(f, e, "onMissing=\"" + a.Value + "\" is not valid (use error, warning or info)" + Suggest(a.Value, MissingModes));
+                        return false;
+                    }
+                    continue;
+                }
                 if (!KnownAttributes.Contains(name))
                 {
-                    Fail(f, e, "unknown attribute '" + name + "' on <" + e.Name.LocalName + "> (known: id, index, op)" + Suggest(name, KnownAttributes));
+                    Fail(f, e, "unknown attribute '" + name + "' on <" + e.Name.LocalName + "> (known: id, index, op" + (e.Parent == f.Doc.Root ? ", onMissing" : "") + ")" + Suggest(name, KnownAttributes));
                     return false;
                 }
             }

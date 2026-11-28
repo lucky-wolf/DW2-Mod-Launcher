@@ -1635,7 +1635,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             if (languageCode == null) return;
             try
             {
-                if (string.IsNullOrWhiteSpace(initial)) LauncherMetaWriter.StampLanguage(folder, Localization.CodeFor(languageCode), false);
+                if (string.IsNullOrWhiteSpace(initial))
+                {
+                    LauncherMetaWriter.StampLanguage(folder, Localization.CodeFor(languageCode), false);
+                    LauncherMetaWriter.StampPatchMissing(folder, "info", false); // a translation's entity may be absent because another mod replaced it
+                }
                 IsBusy = true;
                 LocalizationResult built;
                 try { built = await BuildTranslationAsync(folder, source, languageCode, true); }
@@ -1691,7 +1695,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 LauncherMetaWriter.StampAuthor(folder, settings.AuthorName, true);
                 LauncherMetaWriter.StampUid(folder); // the mod's identity from its first moment, so it never slips
                 // A language the launcher has a pack for is recorded, so the in-game widget speaks it while this mod is enabled.
-                if (localization) LauncherMetaWriter.StampLanguage(folder, Localization.CodeFor(languageCode), true);
+                if (localization)
+                {
+                    LauncherMetaWriter.StampLanguage(folder, Localization.CodeFor(languageCode), true);
+                    LauncherMetaWriter.StampPatchMissing(folder, "info", true); // a translation's entity may be absent because another mod replaced it
+                }
                 if (localization)
                 {
                     IsBusy = true;

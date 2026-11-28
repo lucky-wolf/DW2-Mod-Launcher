@@ -16,6 +16,8 @@ namespace DW2ModLauncher.XmlPatching
         internal bool Validated { get; set; }
         /// <summary>Position of the owning mod in the load order. The patch only applies to data from this mod or from before it (see <see cref="PatchRunner.Apply"/>).</summary>
         public int Order { get; set; } = int.MaxValue;
+        /// <summary>The owning mod's default for an entity no data defines (error, warning or info), or null for error. A file or entity may say otherwise (onMissing).</summary>
+        public string OnMissing { get; set; }
     }
 
     /// <summary>
@@ -27,6 +29,7 @@ namespace DW2ModLauncher.XmlPatching
     public sealed partial class PatchRunner
     {
         private static readonly string[] KnownAttributes = { "id", "index", "op" };
+        private static readonly string[] MissingModes = { "error", "warning", "info" };
 
         private readonly Func<string, SchemaRoot> _schemaFor;
         private readonly KeyMap _keys;
@@ -41,6 +44,7 @@ namespace DW2ModLauncher.XmlPatching
         // an entity that several files define can lack an item in one of them and have it in another.
         private readonly Dictionary<XElement, KeyValuePair<PatchFile, string>> _pending = new Dictionary<XElement, KeyValuePair<PatchFile, string>>();
         private readonly List<XElement> _pendingOrder = new List<XElement>();
+        private readonly HashSet<XElement> _pendingAbsent = new HashSet<XElement>();
         private readonly HashSet<XElement> _satisfied = new HashSet<XElement>();
         private readonly Dictionary<string, List<string>> _knownIds = new Dictionary<string, List<string>>();
         private readonly HashSet<string> _rootsApplied = new HashSet<string>();
@@ -64,7 +68,7 @@ namespace DW2ModLauncher.XmlPatching
         }
 
         /// <summary>Parses one patch file and queues it. Returns false (and reports why) when the file is not usable at all.</summary>
-        public bool AddFile(string label, string displayPath, string xml, int order = int.MaxValue)
+        public bool AddFile(string label, string displayPath, string xml, int order = int.MaxValue, string onMissing = null)
         {
             lock (_lock)
             {
@@ -84,7 +88,13 @@ namespace DW2ModLauncher.XmlPatching
                     Report.Add(Severity.Error, displayPath, 1, "the root element must be the one of the data it patches, e.g. <ArrayOfRace>");
                     return false;
                 }
-                _files.Add(new PatchFile { Label = label, Path = displayPath, Doc = doc, Order = order });
+                if (!string.IsNullOrEmpty(onMissing) && !MissingModes.Contains(onMissing))
+                {
+                    // the mod's setting is wrong: say so, and treat its patches as the default (error) so nothing is hidden
+                    Report.Add(Severity.Error, displayPath, 0, "patchMissing=\"" + onMissing + "\" in dw2modlauncher.json is not valid (use error, warning or info)" + Suggest(onMissing, MissingModes));
+                    onMissing = null;
+                }
+                _files.Add(new PatchFile { Label = label, Path = displayPath, Doc = doc, Order = order, OnMissing = string.IsNullOrEmpty(onMissing) ? null : onMissing });
                 return true;
             }
         }
@@ -173,6 +183,7 @@ namespace DW2ModLauncher.XmlPatching
                 _orderSkipped.Clear();
                 _pending.Clear();
                 _pendingOrder.Clear();
+                _pendingAbsent.Clear();
                 _satisfied.Clear();
                 _rootsApplied.Clear();
                 _knownIds.Clear();
@@ -201,8 +212,14 @@ namespace DW2ModLauncher.XmlPatching
                     {
                         if (_invalid.Contains(e) || _matchedEntities.Contains(e)) continue;
                         string id = Attr(e, "id");
-                        Skipped(f, e, schema.EntityElement + " id=" + id + " is not defined by any loaded " + rootName + " file (a mod may have replaced it)" + KnownIdsHint(rootName, id)
-                            + (_orderSkipped.Contains(f) ? "; data of mods loaded after this one is not patched" : string.Empty));
+                        string message = schema.EntityElement + " id=" + id + " is not defined by any loaded " + rootName + " file (a mod may have replaced it)" + KnownIdsHint(rootName, id)
+                            + (_orderSkipped.Contains(f) ? "; data of mods loaded after this one is not patched" : string.Empty);
+                        switch (MissingModeOf(f, e))
+                        {
+                            case "info": Report.Add(Severity.Info, f.Path, LineOf(e), message + " (onMissing=info)"); break;
+                            case "warning": Report.Add(Severity.Warning, f.Path, LineOf(e), message); break;
+                            default: Skipped(f, e, message); break;
+                        }
                     }
                 }
 
@@ -210,11 +227,25 @@ namespace DW2ModLauncher.XmlPatching
                 {
                     if (_satisfied.Contains(e)) continue;
                     KeyValuePair<PatchFile, string> p = _pending[e];
-                    Skipped(p.Key, e, p.Value);
+                    // an item or value the data does not have counts as its entity's onMissing says; a wrong index or an ambiguous id is always an error
+                    string mode = _pendingAbsent.Contains(e) ? MissingModeOf(p.Key, EntityOf(p.Key, e)) : "error";
+                    switch (mode)
+                    {
+                        case "info": Report.Add(Severity.Info, p.Key.Path, LineOf(e), p.Value + " (onMissing=info)"); break;
+                        case "warning": Report.Add(Severity.Warning, p.Key.Path, LineOf(e), p.Value); break;
+                        default: Skipped(p.Key, e, p.Value); break;
+                    }
                 }
                 _pendingOrder.Clear();
+                _pendingAbsent.Clear();
                 _pending.Clear();
             }
+        }
+
+        /// <summary>What an entity no data defines counts as: its own onMissing, else the file's (on the root element), else the mod's, else error. Values were checked when the file was validated.</summary>
+        private static string MissingModeOf(PatchFile f, XElement entity)
+        {
+            return Attr(entity, "onMissing") ?? Attr(f.Doc.Root, "onMissing") ?? f.OnMissing ?? "error";
         }
 
         private SchemaRoot SchemaFor(string rootName)
@@ -364,11 +395,20 @@ namespace DW2ModLauncher.XmlPatching
         }
 
         /// <summary>A failure that depends on the data; reported at Finish unless the same item applies in another file.</summary>
-        private void Defer(PatchFile f, XElement e, string message)
+        private void Defer(PatchFile f, XElement e, string message, bool absent = false)
         {
             if (_pending.ContainsKey(e)) return;
             _pending[e] = new KeyValuePair<PatchFile, string>(f, message);
             _pendingOrder.Add(e);
+            if (absent) _pendingAbsent.Add(e);
+        }
+
+        /// <summary>The entity element (a child of the file's root) that contains <paramref name="e"/>.</summary>
+        private static XElement EntityOf(PatchFile f, XElement e)
+        {
+            XElement entity = e;
+            while (entity.Parent != null && entity.Parent != f.Doc.Root) entity = entity.Parent;
+            return entity;
         }
 
         /// <summary>An element, and the items and entity around it, count as applied once something inside them applied.</summary>

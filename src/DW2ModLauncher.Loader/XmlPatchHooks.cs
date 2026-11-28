@@ -55,7 +55,7 @@ namespace DW2ModLauncher.Loader
                 {
                     try
                     {
-                        runner.AddFile(set.DisplayName, DisplayPath(set, file), File.ReadAllText(file), set.Order);
+                        runner.AddFile(set.DisplayName, DisplayPath(set, file), File.ReadAllText(file), set.Order, set.OnMissing);
                     }
                     catch (Exception ex)
                     {

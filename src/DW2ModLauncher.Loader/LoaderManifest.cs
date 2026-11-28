@@ -33,6 +33,7 @@ namespace DW2ModLauncher.Loader
     {
         public string DisplayName { get; set; }
         public int Order { get; set; }
+        public string OnMissing { get; set; }
         public List<string> Files { get; set; } = new List<string>();
     }
 

@@ -495,6 +495,33 @@ namespace DW2ModLauncher.Tests
             finally { Directory.Delete(a, true); Directory.Delete(b, true); }
         }
 
+        [Fact]
+        public void TextFilesOf_LanguageHints_BeatPlainHints_AndOtherLanguagesAreNotRead()
+        {
+            string a = MakeModDir();
+            string b = MakeModDir();
+            string c = MakeModDir();
+            try
+            {
+                File.WriteAllText(Path.Combine(a, "dw2modlauncher.json"), "{ \"language\": \"ja\" }");
+                File.WriteAllText(Path.Combine(a, "Hints.txt"), "plain");
+                File.WriteAllText(Path.Combine(a, "Hints_ja.txt"), "ja");
+                File.WriteAllText(Path.Combine(a, "Hints_ru.txt"), "ru");
+                File.WriteAllText(Path.Combine(b, "dw2modlauncher.json"), "{ \"language\": \"ru\" }");
+                File.WriteAllText(Path.Combine(b, "Hints_ja.txt"), "not mine");
+                File.WriteAllText(Path.Combine(c, "Hints_ja.txt"), "no language declared");
+
+                List<LoaderManifestTextFile> files = LoaderManifestBuilder.TextFilesOf(new List<ModInfo> { ModAt(a) });
+                Assert.Single(files);
+                Assert.Equal("Hints.txt", files[0].Relative);
+                Assert.Equal(GamePaths.ToGameVisiblePath(Path.GetFullPath(Path.Combine(a, "Hints_ja.txt"))), files[0].Path);
+
+                Assert.Empty(LoaderManifestBuilder.TextFilesOf(new List<ModInfo> { ModAt(b) }));
+                Assert.Empty(LoaderManifestBuilder.TextFilesOf(new List<ModInfo> { ModAt(c) }));
+            }
+            finally { Directory.Delete(a, true); Directory.Delete(b, true); Directory.Delete(c, true); }
+        }
+
         [Theory]
         [InlineData("Russian Font")]
         [InlineData("Font\"Bad")]
