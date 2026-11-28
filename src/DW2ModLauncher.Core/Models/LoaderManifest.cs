@@ -57,6 +57,8 @@ namespace DW2ModLauncher.Core.Models
         public string DisplayName { get; set; }
         /// <summary>The mod's position in <see cref="LoaderManifest.ModFolders"/>: the patches apply to data of this mod and of the ones before it.</summary>
         public int Order { get; set; }
+        /// <summary>The mod's dw2modlauncher.json "patchMissing" (error, warning or info), or null: what a patch naming an entity that no data defines counts as.</summary>
+        public string OnMissing { get; set; }
         /// <summary>Paths as the game process sees them (Z:\... under Proton).</summary>
         public List<string> Files { get; set; } = new List<string>();
     }

@@ -28,6 +28,13 @@ namespace DW2ModLauncher.Core.Models
         /// <summary>The GitHub repository (OWNER/NAME) that holds this mod's releases for the mod catalog. Publishing from the launcher makes the release there with the machine's <c>gh</c> login.</summary>
         public string releaseRepo { get; set; }
 
+        /// <summary>
+        /// What it means when one of this mod's XML patches names an entity no loaded data defines: "error" (the default: counted as skipped and
+        /// flagged in the game), "warning" (logged as a warning), or "info" (logged as info only: for a translation, whose entity may be absent
+        /// because another mod replaced it). A patch file or entity can say otherwise with onMissing="...". The launcher's translation shortcut writes "info".
+        /// </summary>
+        public string patchMissing { get; set; }
+
         /// <summary>"replace": this mod's Galactopedia articles replace those of the game and of the mods before it (instead of being added to them). For translations.</summary>
         public string galactopedia { get; set; }
 

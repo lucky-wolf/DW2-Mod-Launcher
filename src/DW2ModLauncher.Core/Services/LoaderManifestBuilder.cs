@@ -63,6 +63,8 @@ namespace DW2ModLauncher.Core.Services
         /// The mods' replacements for the text files the game reads straight from its data folder, bypassing the mod file lookup:
         /// Hints.txt, dialog/*.txt and Galactopedia/**/*.txt. (GameText.txt and SystemNames.txt go through the mod lookup and need nothing.)
         /// For the same file the last mod in load order wins, as for the game's own data files.
+        /// A mod that declares a language (dw2modlauncher.json "language": "ja") may name its hints Hints_ja.txt, like GameText_ja.txt:
+        /// that file is served as Hints.txt and is preferred over the same mod's plain Hints.txt. Hints files of other languages are not read.
         /// </summary>
         public static List<LoaderManifestTextFile> TextFilesOf(IEnumerable<ModInfo> orderedEnabledMods)
         {
@@ -76,15 +78,19 @@ namespace DW2ModLauncher.Core.Services
                 {
                     foreach (string key in found.Keys.Where(k => k.StartsWith("Galactopedia/", StringComparison.OrdinalIgnoreCase)).ToList()) found.Remove(key);
                 }
+                string language = LauncherMetaReader.Read(mod)?.language?.Trim();
+                string languageHints = null;
                 foreach (string file in Directory.GetFiles(root, "*.txt", SearchOption.AllDirectories))
                 {
                     string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    if (!string.IsNullOrEmpty(language) && relative.Equals("Hints_" + language + ".txt", StringComparison.OrdinalIgnoreCase)) languageHints = file;
                     bool read = relative.Equals("Hints.txt", StringComparison.OrdinalIgnoreCase)
                         || relative.StartsWith("dialog/", StringComparison.OrdinalIgnoreCase)
                         || relative.StartsWith("Galactopedia/", StringComparison.OrdinalIgnoreCase);
                     if (!read) continue;
                     found[relative] = new LoaderManifestTextFile { Relative = relative, Path = GamePaths.ToGameVisiblePath(Path.GetFullPath(file)) };
                 }
+                if (languageHints != null) found["Hints.txt"] = new LoaderManifestTextFile { Relative = "Hints.txt", Path = GamePaths.ToGameVisiblePath(Path.GetFullPath(languageHints)) };
             }
             return found.Values.OrderBy(f => f.Relative, StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -182,7 +188,7 @@ namespace DW2ModLauncher.Core.Services
         {
             List<string> files = PatchFilesOf(modRoot);
             if (files.Count == 0) return;
-            LoaderManifestPatchSet set = new LoaderManifestPatchSet { DisplayName = mod.DisplayName ?? mod.Id, Order = order };
+            LoaderManifestPatchSet set = new LoaderManifestPatchSet { DisplayName = mod.DisplayName ?? mod.Id, Order = order, OnMissing = LauncherMetaReader.Read(mod)?.patchMissing?.Trim() };
             foreach (string file in files)
                 set.Files.Add(GamePaths.ToGameVisiblePath(Path.GetFullPath(file)));
             manifest.Patches.Add(set);

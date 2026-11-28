@@ -106,6 +106,12 @@ namespace DW2ModLauncher.Core.Services
             Save(path, root);
         }
 
+        /// <summary>Records what a patch naming a missing entity counts as (see LauncherMeta.patchMissing); the same rules as <see cref="StampAuthor"/>.</summary>
+        public static void StampPatchMissing(string modFolder, string value, bool overwrite)
+        {
+            Stamp(modFolder, "patchMissing", value, overwrite);
+        }
+
         /// <summary>Records the language code of a translation mod (see LauncherMeta.language); the same rules as <see cref="StampAuthor"/>.</summary>
         public static void StampLanguage(string modFolder, string languageCode, bool overwrite)
         {

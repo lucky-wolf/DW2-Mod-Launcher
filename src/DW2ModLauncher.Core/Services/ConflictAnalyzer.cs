@@ -124,6 +124,7 @@ namespace DW2ModLauncher.Core.Services
                 }
             }
 
+            Dictionary<string, bool> languageOf = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, List<ModInfo>> kv in owners)
             {
                 List<ModInfo> unique = kv.Value
@@ -132,6 +133,7 @@ namespace DW2ModLauncher.Core.Services
                     .Select(g => g.First())
                     .ToList();
                 if (unique.Count < 2) continue;
+                if (IsTranslationOf(kv.Key, unique, languageOf)) continue;
                 List<string> fileHashes = unique.Select(m => FileHash(m, kv.Key)).ToList();
                 List<string> hashes = fileHashes.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 if (hashes.Count == 1 && fileHashes.All(x => !string.IsNullOrWhiteSpace(x)))
@@ -158,6 +160,28 @@ namespace DW2ModLauncher.Core.Services
 
             foreach (ModInfo mod in all) mod.ConflictCount = mod.ConflictFiles == null ? 0 : mod.ConflictFiles.Count;
             return collisions;
+        }
+
+        /// <summary>
+        /// A text file (GameText, SystemNames, Hints, dialog, Galactopedia) that one mod declaring a language (dw2modlauncher.json "language")
+        /// shares with mods that declare none is that mod translating the file: replacing it is its job, not a collision. Two language mods
+        /// shipping the same file, or a language mod and no one it translates, still count. Which loads later is not judged here: that is the load order's business.
+        /// </summary>
+        private static bool IsTranslationOf(string relativePath, List<ModInfo> owners, Dictionary<string, bool> languageOf)
+        {
+            if (!string.Equals(Path.GetExtension(relativePath), ".txt", StringComparison.OrdinalIgnoreCase)) return false;
+            int translations = owners.Count(m => DeclaresLanguage(m, languageOf));
+            return translations == 1 && owners.Count > 1;
+        }
+
+        private static bool DeclaresLanguage(ModInfo mod, Dictionary<string, bool> cache)
+        {
+            if (!cache.TryGetValue(mod.Key, out bool declares))
+            {
+                declares = !string.IsNullOrWhiteSpace(LauncherMetaReader.Read(mod)?.language);
+                cache[mod.Key] = declares;
+            }
+            return declares;
         }
 
         private static string FileHash(ModInfo mod, string relativePath)

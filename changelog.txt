@@ -1,4 +1,8 @@
 ## Unreleased
+- A patch for a missing entity or list item can count as error, warning or info
+- Translation mods made by the launcher note missing patch entities as info
+- A translation replacing a text file is no longer a conflict
+- A translation mod can name its hints Hints_<language>.txt
 
 ## 1.0.55 (2026-11-27)
 - The publish dialog scrolls to unresolved hook issues and flags them in its footer

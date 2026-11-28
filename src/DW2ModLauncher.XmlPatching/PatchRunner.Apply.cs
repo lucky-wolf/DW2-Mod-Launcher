@@ -214,7 +214,7 @@ namespace DW2ModLauncher.XmlPatching
                 target = items.FirstOrDefault(x => m.Scalar.SameValue(x.Value, text));
                 if (target == null)
                 {
-                    Defer(f, it, Where(it) + ": no item with value '" + text + "' (has: " + Sample(items.Select(x => x.Value)) + ")");
+                    Defer(f, it, Where(it) + ": no item with value '" + text + "' (has: " + Sample(items.Select(x => x.Value)) + ")", absent: true);
                     return;
                 }
             }
@@ -288,7 +288,7 @@ namespace DW2ModLauncher.XmlPatching
                 return null;
             }
             List<string> keys = items.Select(x => KeyOf(x, keyField)).Where(k => k != null).ToList();
-            Defer(f, it, Where(it) + ": no such item (has: " + Sample(keys) + ")" + Suggest(id, keys));
+            Defer(f, it, Where(it) + ": no such item (has: " + Sample(keys) + ")" + Suggest(id, keys), absent: true);
             return null;
         }
 
