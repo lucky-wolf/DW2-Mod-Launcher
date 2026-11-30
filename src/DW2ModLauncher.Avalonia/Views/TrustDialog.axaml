@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DW2ModLauncher.Avalonia.Views.TrustDialog"
+        SizeToContent="Height" Width="700" MaxHeight="760"
+        WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- The one thing to take in before anything else: this runs on your computer. -->
+    <Border Grid.Row="0" Background="#7A2B12" Padding="20,14">
+      <TextBlock Name="HeadingText" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" Foreground="White" />
+    </Border>
+
+    <ScrollViewer Grid.Row="1" MaxHeight="520">
+      <StackPanel Margin="20,18,20,0" Spacing="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+          <Border Grid.Column="0" Width="288" Height="192" Background="{StaticResource Dw2Void}">
+            <Image Name="CoverImage" Stretch="Uniform" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Name="NameText" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+            <TextBlock Name="VersionText" Classes="muted" />
+            <TextBlock Name="AuthorText" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" Foreground="{StaticResource Dw2Gold}" Margin="0,8,0,0" />
+            <TextBlock Name="DetailText" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Name="DescriptionText" TextWrapping="Wrap" />
+        <TextBlock Name="NoticeText" TextWrapping="Wrap" FontWeight="Bold" Foreground="Orange" />
+        <TextBlock Name="WarningText" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <TextBlock Name="QuestionText" TextWrapping="Wrap" FontSize="16" FontWeight="Bold" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <StackPanel Grid.Row="2" Margin="20,16,20,18" Spacing="14">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Name="YesButton" MinWidth="120" />
+        <Button Name="NoButton" MinWidth="120" IsDefault="True" IsCancel="True" />
+      </StackPanel>
+      <TextBlock Name="FootnoteText" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" />
+    </StackPanel>
+  </Grid>
+</Window>

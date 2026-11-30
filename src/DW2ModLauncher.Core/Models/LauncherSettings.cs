@@ -88,6 +88,10 @@ namespace DW2ModLauncher.Core.Models
         public bool CatalogEnabled { get; set; } = true;
         /// <summary>Update the mods installed from the catalog by itself when it has a newer release, as Steam does for subscriptions. On by default.</summary>
         public bool CatalogAutoUpdate { get; set; } = true;
+        /// <summary>Catalog code mods the player agreed to trust (CatalogTrust): each a mod uid with the author and source the player was shown. Never filled by anything but the player's own Yes.</summary>
+        public List<Services.Catalog.TrustedCatalogMod> TrustedCatalogMods { get; set; } = new List<Services.Catalog.TrustedCatalogMod>();
+        /// <summary>The Workshop mods with code that were already installed when trust began were marked trusted (once; CatalogTrust). Later ones are asked about when enabled.</summary>
+        public bool SteamTrustGrandfathered { get; set; }
         /// <summary>The address of the catalog's index.json (a fork or a test catalog). Null or empty: the built-in <see cref="Services.Catalog.CatalogClient.DefaultUrl"/>.</summary>
         public string CatalogUrl { get; set; }
 

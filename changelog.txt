@@ -1,4 +1,7 @@
 ## Unreleased
+- Catalog code mods ask whether you trust the author first
+- Steam Workshop code mods ask for your trust when you enable them
+- A Trusted mods window lists them and lets you untrust any
 
 ## 1.0.56 (2026-11-28)
 - A patch for a missing entity or list item can count as error, warning or info

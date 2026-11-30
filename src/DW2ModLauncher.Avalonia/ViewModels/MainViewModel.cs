@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using DW2ModLauncher.Avalonia.Services;
+using DW2ModLauncher.Avalonia.Views;
 using DW2ModLauncher.Core.Diagnostics;
 using System.Text.Json.Nodes;
 using DW2ModLauncher.Core;
@@ -101,9 +102,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CautionCallout.ReportCommand = ShowHooksCommand;
             ConflictCallout.ReportText = CautionCallout.ReportText = T("HookFullReportButton");
             OpenAboutCommand = new RelayCommand(() => Dialogs.ShowAboutAsync(this));
+            OpenTrustedModsCommand = new RelayCommand(OpenTrustedModsAsync);
             BrowseCatalogCommand = new RelayCommand(() => Dialogs.ShowCatalogAsync(new CatalogViewModel(this)));
             ChooseGameFolderCommand = new RelayCommand(ChooseGameFolderAsync);
-            RefreshCommand = new RelayCommand(() => { Refresh(); var _ = RefreshSteamStatusAsync(); });
+            RefreshCommand = new RelayCommand(() => { Refresh(); var _ = RefreshSteamStatusAsync(); var __ = CheckEnabledSteamTrustAsync(); });
             ClearCommand = new RelayCommand(ClearAsync);
             EnableAllCommand = new RelayCommand(EnableAllAsync);
             PlayCommand = new RelayCommand(PlayOrStopAsync, () => gameState != GameState.Launching);
@@ -165,6 +167,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
 
         public RelayCommand OpenSettingsCommand { get; }
         public RelayCommand OpenAboutCommand { get; }
+        public RelayCommand OpenTrustedModsCommand { get; }
         /// <summary>True while the saved game folder is not a Distant Worlds 2 folder (never found, or gone): the main window then shows a notice with <see cref="ChooseGameFolderCommand"/>.</summary>
         public bool NoGameFolder { get { return !GameFolder.IsGameRoot(settings.GameRoot); } }
         /// <summary>Asks for the game folder, checks it holds DistantWorlds2.exe (saying so if not), saves it and rescans.</summary>
@@ -686,6 +689,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // settings a mod gave to another follow the player, after the identities above are known and before any mod's settings are completed
             foreach (string problem in MigrateModSettings(managedMods.Concat(workshopMods).ToList())) AddProblem(problem);
 
+            GrandfatherSteamTrust();
             Analyze();
             foreach (ModInfo unscanned in AllMods.Where(m => m.ScanError != null))
                 AddProblem(T("ModFilesNotScanned", ("Mod", unscanned.DisplayName ?? unscanned.Id), ("Problem", unscanned.ScanError)));
@@ -696,6 +700,121 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             UpdateStatus();
             folderWatcher.Watch(settings.ManagedModsRoot, settings.EffectiveWorkshopRoot);
             ReportProblems();
+        }
+
+        // ---- Trust in Steam Workshop code mods (docs/plans/mod-catalog.md). Steam downloads them unasked, so the player is asked when they enable one.
+
+        /// <summary>Whether the mod runs code. An unreadable mod is reported and counted as running code, so it is asked about rather than waved through.</summary>
+        private bool RunsCode(ModInfo mod)
+        {
+            try { return InjectionScanner.TargetsFor(mod).Count > 0; }
+            catch (Exception ex)
+            {
+                Logger.LogException("Look for code in " + mod.ActiveToken, ex);
+                AddProblem(T("TrustCodeNotChecked", ("Mod", mod.DisplayName ?? mod.Id), ("Problem", ex.Message)));
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Once, when Steam is on and its Workshop folder was read: every Workshop code mod that is enabled now or in any saved profile is trusted, since the
+        /// player has been running it. One that is installed but enabled nowhere is not: the player says yes when they first enable it.
+        /// </summary>
+        private void GrandfatherSteamTrust()
+        {
+            if (settings.SteamTrustGrandfathered || !SteamEnabled || string.IsNullOrWhiteSpace(settings.EffectiveWorkshopRoot) || !Directory.Exists(settings.EffectiveWorkshopRoot)) return;
+            HashSet<string> inUse = new HashSet<string>(workshopMods.Where(IsSelected).Select(m => m.ActiveToken), StringComparer.OrdinalIgnoreCase);
+            if (ModsJsonPath() != null)
+            {
+                GameProfileStore profiles = new GameProfileStore(Path.GetDirectoryName(ModsJsonPath()));
+                foreach (string profile in profiles.ListNames())
+                {
+                    ModOrderState state = profiles.Read(profile);
+                    if (state.ReadFailed) { AddProblem(T("TrustProfileUnread", ("Profile", profile))); continue; }
+                    foreach (string token in state.Order) inUse.Add(token);
+                }
+            }
+            foreach (ModInfo mod in workshopMods.Where(m => inUse.Contains(m.ActiveToken)))
+                if (RunsCode(mod)) CatalogTrust.TrustSteam(settings.TrustedCatalogMods, mod);
+            settings.SteamTrustGrandfathered = true;
+            SaveSettings();
+        }
+
+        /// <summary>Shows what the player trusts; what they untick is untrusted (nothing is deleted), and is asked about again at the next scan or install.</summary>
+        private async Task OpenTrustedModsAsync()
+        {
+            TrustedModsViewModel model = new TrustedModsViewModel(settings.TrustedCatalogMods, AllMods, (key, args) => T(key, args));
+            if (!await Dialogs.ShowTrustedModsAsync(model, T("TrustedModsTitle"), T("TrustedModsNote"), T("TrustedModsNone"))) return;
+            List<TrustedCatalogMod> untrusted = model.Untrusted();
+            if (untrusted.Count == 0) return;
+            foreach (TrustedCatalogMod record in untrusted) settings.TrustedCatalogMods.Remove(record);
+            SaveSettings();
+            SetStatus(T("TrustedModsRevokedStatus", ("Count", untrusted.Count)));
+        }
+
+        private bool trustCheckRunning;
+
+        /// <summary>
+        /// At startup and on the Refresh button: every enabled Workshop code mod the player has not approved (subscribed to while it was listed in
+        /// mods.json or a profile, or switched on by another tool) is asked about, one dialog each. No switches it off. Not while the game runs
+        /// (nothing can be switched off then, and it is already loaded).
+        /// </summary>
+        public async Task CheckEnabledSteamTrustAsync()
+        {
+            if (trustCheckRunning || !SteamEnabled || GameProcess.IsRunning(settings.GameRoot)) return;
+            trustCheckRunning = true;
+            try
+            {
+                bool changed = false;
+                foreach (ModInfo mod in workshopMods.Where(m => IsSelected(m) && !CatalogTrust.IsSteamTrusted(settings.TrustedCatalogMods, m)).ToList())
+                {
+                    if (await ConfirmSteamTrustAsync(mod, true)) continue;
+                    SetEnabledResult result = ModLibrary.SetEnabled(mod, false, settings, modOrder);
+                    changed = true;
+                    if (result.Outcome == SetEnabledOutcome.Saved) continue;
+                    string reason = result.Outcome == SetEnabledOutcome.ModsJsonInvalid ? T("ModsJsonInvalidWarning")
+                        : result.Outcome == SetEnabledOutcome.GameRunning ? T("GameRunningWarning")
+                        : result.Error != null ? result.Error.Message : T("ModsJsonERROR");
+                    await Dialogs.ShowMessageAsync(T("ModsJsonSaveFailed", ("Problem", reason)), "DW2 Mod Launcher");
+                }
+                if (changed) { SaveSettings(); Refresh(); }
+            }
+            finally { trustCheckRunning = false; }
+        }
+
+        /// <summary>True when the mod may be enabled: it is not a Workshop code mod, it is already trusted, or the player just said yes.</summary>
+        private async Task<bool> ConfirmSteamTrustAsync(ModInfo mod, bool alreadyEnabled = false)
+        {
+            if (!mod.IsWorkshop || CatalogTrust.IsSteamTrusted(settings.TrustedCatalogMods, mod) || !RunsCode(mod)) return true;
+            string name = mod.DisplayName ?? mod.Id;
+            string author = string.IsNullOrWhiteSpace(mod.Author) ? T("TrustAuthorUnknown") : mod.Author;
+            Bitmap cover = null;
+            if (!string.IsNullOrWhiteSpace(mod.PreviewImage))
+            {
+                try { cover = ImageLoader.Load(mod.PreviewImage, 640); }
+                catch (Exception ex) { Logger.LogException("Load preview of " + mod.ActiveToken, ex); }
+            }
+            TrustPrompt prompt = new TrustPrompt
+            {
+                Title = T("CatalogTrustTitle"),
+                Heading = T("CatalogTrustHeading"),
+                Name = name,
+                Version = string.IsNullOrWhiteSpace(mod.Version) ? "" : T("CatalogTrustVersion", ("Version", mod.Version)),
+                Author = T("CatalogTrustAuthor", ("Author", author)),
+                Detail = T("SteamTrustDetail", ("Item", mod.Id)),
+                Description = mod.Description ?? "",
+                Warning = T("CatalogTrustWarning", ("Author", author)),
+                Notice = alreadyEnabled ? T("SteamTrustEnabledNotice", ("Mod", name)) : "",
+                Question = T(alreadyEnabled ? "SteamTrustQuestionEnabled" : "SteamTrustQuestion", ("Author", author), ("Mod", name)),
+                Footnote = T("CatalogTrustFootnote"),
+                YesText = T(alreadyEnabled ? "SteamTrustYesEnabled" : "SteamTrustYes"),
+                NoText = T("CatalogTrustNo"),
+                Cover = cover
+            };
+            if (!await Dialogs.ConfirmTrustAsync(prompt)) return false;
+            CatalogTrust.TrustSteam(settings.TrustedCatalogMods, mod);
+            SaveSettings();
+            return true;
         }
 
         /// <summary>Lets every enabled mod take the settings other mods gave it (docs/Settings Migration.md). Returns what the player should be told.</summary>
@@ -964,6 +1083,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             if (row == null || populating) return;
             bool enable = !IsSelected(row.Mod);
+            if (enable && !await ConfirmSteamTrustAsync(row.Mod))
+            {
+                Refresh();
+                return;
+            }
             // The new mod goes where its row sits among the enabled ones, so a position dragged while the game was running still counts.
             snapNote = "";
             if (enable) SnapToDependencyOrder(row);
@@ -1804,6 +1928,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 settings.SelectedMods.Remove(mod.Key);
                 SaveSettings();
                 LocalModManager.Delete(mod, settings.ManagedModsRoot);
+                // Deleting a mod forgets the trust given to it, without asking: downloading it again asks again.
+                if (CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.Uid) > 0) SaveSettings();
                 Refresh();
                 SetStatus(T("ModDeletedStatus", ("Mod", name)));
             }
@@ -1842,6 +1968,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     SetStatus(T("UnsubscribeFailedStatus", ("Mod", name)));
                     return;
                 }
+                // Unsubscribing forgets the trust given to the mod, as deleting a local one does.
+                if (CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.ActiveToken) > 0) SaveSettings();
                 SetStatus(T("UnsubscribedStatus", ("Mod", name)));
                 await Dialogs.ShowMessageAsync(T("UnsubscribedNotice", ("Mod", name)), "DW2 Mod Launcher");
             }
@@ -2851,8 +2979,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
 
                 string work = Path.Combine(UserDataRoot.GetCache(), "Catalog", "Downloads");
                 int updated = 0;
+                int needTrust = 0;
                 foreach (CatalogPendingUpdate p in pending)
                 {
+                    // New code from an author the player never said they trust is never installed unasked; Browse asks.
+                    if (CatalogTrust.MustAsk(settings.TrustedCatalogMods, p.Entry)) { needTrust++; continue; }
                     string zip = null;
                     try
                     {
@@ -2876,6 +3007,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 }
                 Refresh();
                 if (updated > 0) SetStatus(T("CatalogAutoUpdatedStatus", ("Count", updated)));
+                else if (needTrust > 0) SetStatus(T("CatalogUpdatesNeedTrust", ("Count", needTrust)));
             }
             finally { catalogCheckRunning = false; }
         }

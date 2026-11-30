@@ -10,12 +10,21 @@
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- Header -->
     <Border Grid.Row="0" Background="{StaticResource Dw2Void}" BorderBrush="{StaticResource Dw2BlueGlow}" BorderThickness="0,0,0,2" Padding="16,12">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" VerticalAlignment="Center">
           <TextBlock Classes="heading" Text="DW2 MOD LAUNCHER" />
           <TextBlock Classes="eyebrow" Text="MOD MANAGEMENT SYSTEM  //  METAPO  //  SERGE  //  MORDACHAI" />
-          <!-- Mod profiles -->
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+        </StackPanel>
+        <!-- Second row: the language drop-down at the far left, then the mod profiles. -->
+        <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="16" Margin="0,10,0,0">
+        <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" Width="86" VerticalAlignment="Center">
+          <ComboBox.SelectionBoxItemTemplate>
+            <DataTemplate x:DataType="vm:LanguageOption">
+              <TextBlock Text="{Binding ShortCode}" />
+            </DataTemplate>
+          </ComboBox.SelectionBoxItemTemplate>
+        </ComboBox>
+        <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
             <TextBlock Classes="eyebrow" VerticalAlignment="Center" Text="{Binding L[ModProfiles]}" />
             <ComboBox ItemsSource="{Binding ProfileNames}" SelectedItem="{Binding ProfileName}" Width="200" />
             <TextBlock Text="*" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}"
@@ -29,17 +38,14 @@
             <Button Content="{Binding L[RenameProfile]}" Command="{Binding RenameProfileCommand}" ToolTip.Tip="{Binding L[TipRenameProfile]}" />
             <Button Content="{Binding L[NewProfile]}" Command="{Binding NewProfileCommand}" ToolTip.Tip="{Binding L[TipNewProfile]}" />
             <Button Content="{Binding L[DeleteProfile]}" Command="{Binding DeleteProfileCommand}" ToolTip.Tip="{Binding L[TipDeleteProfile]}" />
-          </StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Top">
+        </StackPanel>
+        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="10" VerticalAlignment="Top">
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-          <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" Width="86" VerticalAlignment="Top">
-            <ComboBox.SelectionBoxItemTemplate>
-              <DataTemplate x:DataType="vm:LanguageOption">
-                <TextBlock Text="{Binding ShortCode}" />
-              </DataTemplate>
-            </ComboBox.SelectionBoxItemTemplate>
-          </ComboBox>
+          <Button Command="{Binding OpenTrustedModsCommand}" Width="46" Height="46" Margin="0,-4,0,0" ToolTip.Tip="{Binding L[TrustedModsTooltip]}">
+            <!-- "verified user" shield with a check, Material Design Icons, Apache-2.0 -->
+            <PathIcon Width="22" Height="22" Data="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
+          </Button>
           <Button Command="{Binding OpenSettingsCommand}" Width="46" Height="46" Margin="0,-4,0,0" ToolTip.Tip="{Binding L[Settings]}">
             <!-- "settings" gear, Material Design Icons, Apache-2.0 -->
             <PathIcon Width="22" Height="22" Data="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />

@@ -13,6 +13,7 @@ using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services;
 using DW2ModLauncher.Core.Services.Catalog;
 using DW2ModLauncher.Core.Services.Publishing;
+using DW2ModLauncher.Avalonia.Views;
 
 namespace DW2ModLauncher.Avalonia.ViewModels
 {
@@ -365,7 +366,6 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             List<string> optional = missing.Where(m => !m.Required).Select(m => m.Entry?.Name ?? ModDependencies.Label(AsLauncherDependency(m.Dependency))).ToList();
             if (optional.Count > 0)
                 message += "\n\n" + main.T("CatalogDepsOptional", ("Mods", string.Join("\n", optional.Select(n => "• " + n))));
-            if (entry.Kinds.Contains("code") || offered.Any(e => e.Kinds.Contains("code"))) message += "\n\n" + main.T("CatalogCodeWarning");
 
             string title = main.T(update ? "CatalogConfirmUpdateTitle" : "CatalogConfirmTitle");
             List<CatalogEntry> companions;
@@ -383,6 +383,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 companions = new List<CatalogEntry>();
             }
 
+            // Code mods run on the player's computer: every one not yet trusted is asked about before anything is downloaded, and one No stops the whole install.
+            if (!await ConfirmTrustAsync(new[] { entry }.Concat(companions).ToList())) return;
+
             string work = System.IO.Path.Combine(UserDataRoot.GetCache(), "Catalog", "Downloads");
             try
             {
@@ -395,6 +398,57 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 row.ProgressText = "";
                 Rebuild();
+            }
+        }
+
+        /// <summary>
+        /// Asks, for each code mod in <paramref name="entries"/> the player has not trusted yet, whether they trust its author (see <see cref="CatalogTrust"/>),
+        /// and records every Yes. False at the first No, with nothing installed.
+        /// </summary>
+        private async Task<bool> ConfirmTrustAsync(List<CatalogEntry> entries)
+        {
+            foreach (CatalogEntry e in entries)
+            {
+                if (!CatalogTrust.MustAsk(main.LauncherSettings.TrustedCatalogMods, e)) continue;
+                // The same ID turning up at another source or under another author is not the mod the player trusted, however it presents itself.
+                TrustedCatalogMod before = CatalogTrust.PreviousElsewhere(main.LauncherSettings.TrustedCatalogMods, e);
+                TrustPrompt prompt = new TrustPrompt
+                {
+                    Notice = before == null ? "" : main.T("CatalogTrustMoved", ("Mod", e.Name), ("OldAuthor", before.Author), ("OldSource", before.Source), ("Author", e.Author), ("Source", CatalogTrust.SourceOf(e))),
+                    Title = main.T("CatalogTrustTitle"),
+                    Heading = main.T("CatalogTrustHeading"),
+                    Name = e.Name,
+                    Version = main.T("CatalogTrustVersion", ("Version", e.Version)),
+                    Author = main.T("CatalogTrustAuthor", ("Author", e.Author)),
+                    Detail = main.T("CatalogTrustDetail", ("Kinds", string.Join(main.T("ListSeparator"), e.Kinds.Select(k => main.T("CatalogKind_" + k)))), ("Size", CatalogRowViewModel.FormatSize(e.Size)), ("Source", e.DownloadUrl)),
+                    Description = e.ShortDescription ?? "",
+                    Warning = main.T("CatalogTrustWarning", ("Author", e.Author)),
+                    Question = main.T("CatalogTrustQuestion", ("Author", e.Author), ("Mod", e.Name)),
+                    Footnote = main.T("CatalogTrustFootnote"),
+                    YesText = main.T("CatalogTrustYes"),
+                    NoText = main.T("CatalogTrustNo"),
+                    Cover = await LoadCoverAsync(e)
+                };
+                if (!await main.Dialogs.ConfirmTrustAsync(prompt)) return false;
+                CatalogTrust.Trust(main.LauncherSettings.TrustedCatalogMods, e);
+                main.SaveSettings();
+            }
+            return true;
+        }
+
+        /// <summary>The entry's cover art for the trust question; null (an empty slot, logged) when it has none or could not be fetched.</summary>
+        private async Task<Bitmap> LoadCoverAsync(CatalogEntry e)
+        {
+            if (e.PreviewUrl == null) return null;
+            try
+            {
+                string path = await CatalogPreviewCache.GetAsync(e.PreviewUrl, System.IO.Path.Combine(UserDataRoot.GetCache(), "Catalog", "Previews"), CancellationToken.None);
+                return ImageLoader.Load(path, 640);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Load catalog cover " + e.PreviewUrl, ex);
+                return null;
             }
         }
 
