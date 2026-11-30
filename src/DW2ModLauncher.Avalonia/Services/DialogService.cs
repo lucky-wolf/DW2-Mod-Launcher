@@ -73,6 +73,16 @@ namespace DW2ModLauncher.Avalonia.Services
             return new MessageDialog(message, title, yesText, noText, CopyText, OpenLogText).ShowDialog<bool>(owner());
         }
 
+        public Task<bool> ConfirmTrustAsync(TrustPrompt prompt)
+        {
+            return new TrustDialog(prompt).ShowDialog<bool>(owner());
+        }
+
+        public Task<bool> ShowTrustedModsAsync(TrustedModsViewModel model, string title, string note, string empty)
+        {
+            return new TrustedModsDialog(model, title, note, empty, OkText, CancelText).ShowDialog<bool>(owner());
+        }
+
         public async Task<int> ChooseAsync(string message, string title, IList<string> buttons, IList<string> tooltips = null)
         {
             int? choice = await new ChoiceDialog(message, title, buttons, tooltips).ShowDialog<int?>(owner());

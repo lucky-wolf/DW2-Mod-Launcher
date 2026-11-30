@@ -1,5 +1,5 @@
 {
-  "announced": "1.0.55",
-  "last": "## DW2 Mod Launcher 1.0.55\n- The publish dialog scrolls to unresolved hook issues and flags them in its footer\n",
-  "recordedUtc": "2026-11-28T02:35:07+00:00"
+  "announced": "1.0.56",
+  "last": "## DW2 Mod Launcher 1.0.56\n- A patch for a missing entity or list item can count as error, warning or info\n- Translation mods made by the launcher note missing patch entities as info\n- A translation replacing a text file is no longer a conflict\n- A translation mod can name its hints Hints_<language>.txt\n- Simplified Chinese translation brought up to date (thanks Fateash)\n",
+  "recordedUtc": "2026-11-28T21:54:11+00:00"
 }

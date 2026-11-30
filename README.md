@@ -42,6 +42,7 @@ This is a hobby project. Community contributions, improvements, bug fixes, forks
   - Provides a configuration UI (for mods that support it)
 - Run mods that use DLL injection automatically
   - Allows multiple mods to include DLLs seamlessly
+  - Asks whether you trust a code mod's author before it is downloaded or enabled
 - Manage any mods for DW2 of your own
   - Create new mods
   - Upload or update your mods to steam directly
@@ -130,6 +131,19 @@ The actual drive and Steam Library location may be different on your system.
 The launcher looks for the game in your Steam libraries, then the GOG install, then the entry a direct purchase leaves in Windows' list of installed programs. If it finds none, it says so and asks you to choose the folder containing `DistantWorlds2.exe`.
 
 Without Steam, untick **Use Steam** in Settings (it is unticked for you when no Steam install is found). The launcher then never contacts Steam and ignores Workshop mods and the Workshop folder; the mod catalog and publishing to GitHub work as usual.
+
+## Trusted mods
+
+A code mod (one with a DLL) is a program. Once it is enabled it runs on your computer just like any game you play, with the same access you have. The launcher cannot tell whether a mod's author is trustworthy or whether the mod is safe, so it asks you, once per mod, and remembers your answer. The risk is exactly the same as with any mod from Steam: a mod is a mod, and a DLL is a DLL.
+
+- **Downloading from the catalog.** Before a code mod is downloaded, a window shows its cover art, name, version and author, says plainly that it will run on your computer, and asks whether you trust the author and want to proceed. If it brings required code mods along, each one asks. **No** cancels the whole download. Mods with no code (data, art, fonts, translations) are never asked about.
+- **Steam Workshop mods.** Steam downloads those for you, so the launcher asks when you tick a Workshop code mod to enable it. If a Workshop code mod is already enabled and you have not approved it (it was listed in a profile, or something else switched it on), you are asked about it when the launcher starts and when you press Refresh; **No** switches it off. The first time this feature ran, every Workshop code mod that was enabled, now or in any saved profile, was marked trusted, since you had been running it. Mods that were installed but enabled nowhere ask the first time you enable them.
+- **When you are asked again.** Trust belongs to the mod's ID at one source and from one author. A new version from the same place is not asked about again. The same ID turning up at another repository, or under another author, only claims to be the mod you trusted, so you are asked again and the window says what changed. Deleting a mod in the launcher, or unsubscribing from it, forgets your trust in it.
+- **Automatic updates.** Updating by itself never installs a code mod you have not trusted. It stays marked as having an update, and Browse asks.
+
+To review or withdraw your answers, press the shield button next to the settings button. It lists every mod you trust, with its picture and author; click **Name** or **Author** to sort. Untick a mod and press OK to stop trusting it. Nothing is deleted or uninstalled: the mod is simply asked about again the next time it is downloaded or updated, or, for an enabled Steam Workshop mod, at the next startup or Refresh.
+
+This is a safeguard for ordinary use, not a security boundary: anyone who edits the launcher's settings file can change what it trusts.
 
 ## Linux
 

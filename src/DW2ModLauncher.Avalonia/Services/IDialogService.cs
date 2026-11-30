@@ -40,6 +40,10 @@ namespace DW2ModLauncher.Avalonia.Services
         Task<bool> ConfirmAsync(string message, string title, string yesText, string noText);
         /// <summary>Shows one button per entry (<paramref name="tooltips"/>, when given, has one tooltip per button); returns the clicked index, or -1 if dismissed. The last button is the cancel button (Esc).</summary>
         Task<int> ChooseAsync(string message, string title, IList<string> buttons, IList<string> tooltips = null);
+        /// <summary>The trust question for a downloaded code mod (author, name, version, cover art, the warning); true only when the player chose Yes.</summary>
+        Task<bool> ConfirmTrustAsync(Views.TrustPrompt prompt);
+        /// <summary>The window listing trusted mods with a tick each; true when the player pressed OK (read what they unticked from the view model).</summary>
+        Task<bool> ShowTrustedModsAsync(TrustedModsViewModel model, string title, string note, string empty);
         /// <summary>Null if the user cancelled.</summary>
         Task<string> PickFromListAsync(string title, string note, IList<string> items, ISet<string> cautionItems = null, string cautionTooltip = null);
         /// <summary>Pick one or more strings from a list (click to toggle); the chosen ones in list order, or null if the user cancelled.</summary>
