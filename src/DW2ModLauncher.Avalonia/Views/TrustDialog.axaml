@@ -19,11 +19,14 @@
             <TextBlock Name="NameText" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
             <TextBlock Name="VersionText" Classes="muted" />
             <TextBlock Name="AuthorText" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" Foreground="{StaticResource Dw2Gold}" Margin="0,8,0,0" />
+            <TextBlock Name="SignerText" TextWrapping="Wrap" Foreground="{StaticResource Dw2Green}" />
             <TextBlock Name="DetailText" Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
         </Grid>
         <TextBlock Name="DescriptionText" TextWrapping="Wrap" />
         <TextBlock Name="NoticeText" TextWrapping="Wrap" FontWeight="Bold" Foreground="Orange" />
+        <TextBlock Name="SignerNoticeText" TextWrapping="Wrap" FontWeight="Bold" Foreground="Orange" />
+        <TextBlock Name="SignerAlertText" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource Dw2Red}" />
         <TextBlock Name="WarningText" TextWrapping="Wrap" FontWeight="SemiBold" />
         <TextBlock Name="QuestionText" TextWrapping="Wrap" FontSize="16" FontWeight="Bold" />
       </StackPanel>

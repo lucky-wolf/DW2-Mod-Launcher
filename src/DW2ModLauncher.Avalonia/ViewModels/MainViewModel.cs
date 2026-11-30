@@ -12,6 +12,7 @@ using DW2ModLauncher.Core;
 using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services.Catalog;
 using DW2ModLauncher.Core.Services.Publishing;
+using DW2ModLauncher.Core.Services.Signing;
 using DW2ModLauncher.Core.Services.Updates;
 using DW2ModLauncher.Core.Services;
 using System.Threading;
@@ -91,7 +92,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             selectedLanguage = Languages.FirstOrDefault(l => l.Code == settings.Language) ?? Languages[0];
 
             Settings = new SettingsViewModel(this);
-            OpenSettingsCommand = new RelayCommand(() => Dialogs.ShowSettingsAsync(Settings));
+            OpenSettingsCommand = new RelayCommand(() => Dialogs.ShowSettingsAsync(Settings, false));
+            OpenAuthoringSettingsCommand = new RelayCommand(() => Dialogs.ShowSettingsAsync(Settings, true));
             HookReportCommand = new RelayCommand(() => ShowHookReportAsync(selectedRow?.Mod, null), () => selectedRow != null);
             ShowHooksCommand = new RelayCommand(ShowHooksAsync, () => selectedRow != null);
             ConflictCallout.Expanded = settings.ConflictsExpanded;
@@ -105,7 +107,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             OpenTrustedModsCommand = new RelayCommand(OpenTrustedModsAsync);
             BrowseCatalogCommand = new RelayCommand(() => Dialogs.ShowCatalogAsync(new CatalogViewModel(this)));
             ChooseGameFolderCommand = new RelayCommand(ChooseGameFolderAsync);
-            RefreshCommand = new RelayCommand(() => { Refresh(); var _ = RefreshSteamStatusAsync(); var __ = CheckEnabledSteamTrustAsync(); });
+            RefreshCommand = new RelayCommand(() => { Refresh(); var _ = RefreshSteamStatusAsync(); var __ = CheckEnabledTrustAsync(); });
             ClearCommand = new RelayCommand(ClearAsync);
             EnableAllCommand = new RelayCommand(EnableAllAsync);
             PlayCommand = new RelayCommand(PlayOrStopAsync, () => gameState != GameState.Launching);
@@ -166,6 +168,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public ObservableCollection<ModRowViewModel> VisibleMods { get; } = new ObservableCollection<ModRowViewModel>();
 
         public RelayCommand OpenSettingsCommand { get; }
+        public RelayCommand OpenAuthoringSettingsCommand { get; }
         public RelayCommand OpenAboutCommand { get; }
         public RelayCommand OpenTrustedModsCommand { get; }
         /// <summary>True while the saved game folder is not a Distant Worlds 2 folder (never found, or gone): the main window then shows a notice with <see cref="ChooseGameFolderCommand"/>.</summary>
@@ -577,6 +580,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             try { settingsStore.Save(settings); }
             catch (Exception ex) { SetStatus(T("SettingsSaveError", ("Problem", ex.Message))); }
             // a changed publishing channel setting shows or hides the dots beside the mod names, and changes what Mark Up to Date acts on
+            // turning signing on or off, or changing the author, changes which of the player's own mods count as modified
+            if (signingInputs != null && signingInputs != settings.SignMods + "|" + settings.AuthorName)
+            {
+                foreach (ModRowViewModel row in Mods.Where(r => !r.Mod.IsWorkshop)) EvaluatePublishState(row.Mod);
+                ReapplyModifiedFilter();
+            }
             foreach (ModRowViewModel row in Mods) row.RefreshPublishState();
             MarkUpToDateCommand?.RaiseCanExecuteChanged();
         }
@@ -689,7 +698,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // settings a mod gave to another follow the player, after the identities above are known and before any mod's settings are completed
             foreach (string problem in MigrateModSettings(managedMods.Concat(workshopMods).ToList())) AddProblem(problem);
 
-            GrandfatherSteamTrust();
+            FindGrandfatherCandidates();
             Analyze();
             foreach (ModInfo unscanned in AllMods.Where(m => m.ScanError != null))
                 AddProblem(T("ModFilesNotScanned", ("Mod", unscanned.DisplayName ?? unscanned.Id), ("Problem", unscanned.ScanError)));
@@ -716,14 +725,43 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
-        /// <summary>
-        /// Once, when Steam is on and its Workshop folder was read: every Workshop code mod that is enabled now or in any saved profile is trusted, since the
-        /// player has been running it. One that is installed but enabled nowhere is not: the player says yes when they first enable it.
-        /// </summary>
-        private void GrandfatherSteamTrust()
+        /// <summary>The identity a trust record holds for this mod: a Workshop mod's item token, a local mod's uid (or mods-folder token).</summary>
+        private static string TrustId(ModInfo mod) { return mod.IsWorkshop ? mod.ActiveToken : CatalogTrust.LocalId(mod); }
+
+        private bool IsTrusted(ModInfo mod, string signerKeyId)
         {
-            if (settings.SteamTrustGrandfathered || !SteamEnabled || string.IsNullOrWhiteSpace(settings.EffectiveWorkshopRoot) || !Directory.Exists(settings.EffectiveWorkshopRoot)) return;
-            HashSet<string> inUse = new HashSet<string>(workshopMods.Where(IsSelected).Select(m => m.ActiveToken), StringComparer.OrdinalIgnoreCase);
+            return mod.IsWorkshop ? CatalogTrust.IsSteamTrusted(settings.TrustedCatalogMods, mod, signerKeyId) : CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, mod, signerKeyId);
+        }
+
+        private TrustedCatalogMod KeyChangedFor(ModInfo mod, string signerKeyId)
+        {
+            return mod.IsWorkshop ? CatalogTrust.SteamKeyChanged(settings.TrustedCatalogMods, mod, signerKeyId) : CatalogTrust.LocalKeyChanged(settings.TrustedCatalogMods, mod, signerKeyId);
+        }
+
+        private void RecordTrust(ModInfo mod, string signerKeyId)
+        {
+            if (mod.IsWorkshop) CatalogTrust.TrustSteam(settings.TrustedCatalogMods, mod, signerKeyId);
+            else CatalogTrust.TrustLocal(settings.TrustedCatalogMods, mod, signerKeyId);
+        }
+
+        /// <summary>The code mods in use that the first-run question is about; null when there is nothing to ask (already answered, or none).</summary>
+        private List<ModInfo> grandfatherCandidates;
+
+        /// <summary>
+        /// Once, when the mods folder (and, with Steam on, the Workshop folder) was read: finds every code mod, from any source, that is enabled now or in any saved
+        /// profile and not yet trusted (the player has been running them). It decides nothing: <see cref="ResolveGrandfatherAsync"/> asks the player, once, whether to trust them all or
+        /// choose. One that is installed but enabled nowhere is not in the list: the player says yes when they first enable it. With nothing to ask, the
+        /// question counts as answered.
+        /// </summary>
+        private void FindGrandfatherCandidates()
+        {
+            grandfatherCandidates = null;
+            if (settings.SteamTrustGrandfathered) return;
+            // Wait until what the question is about can be read: a folder that is not there yet would make "nothing in use" look final.
+            if (string.IsNullOrWhiteSpace(settings.ManagedModsRoot) || !Directory.Exists(settings.ManagedModsRoot)) return;
+            if (SteamEnabled && (string.IsNullOrWhiteSpace(settings.EffectiveWorkshopRoot) || !Directory.Exists(settings.EffectiveWorkshopRoot))) return;
+            List<ModInfo> everyMod = workshopMods.Concat(managedMods).ToList();
+            HashSet<string> inUse = new HashSet<string>(everyMod.Where(IsSelected).Select(m => m.ActiveToken), StringComparer.OrdinalIgnoreCase);
             if (ModsJsonPath() != null)
             {
                 GameProfileStore profiles = new GameProfileStore(Path.GetDirectoryName(ModsJsonPath()));
@@ -734,41 +772,114 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     foreach (string token in state.Order) inUse.Add(token);
                 }
             }
-            foreach (ModInfo mod in workshopMods.Where(m => inUse.Contains(m.ActiveToken)))
-                if (RunsCode(mod)) CatalogTrust.TrustSteam(settings.TrustedCatalogMods, mod);
-            settings.SteamTrustGrandfathered = true;
-            SaveSettings();
+            List<ModInfo> candidates = everyMod.Where(m => inUse.Contains(m.ActiveToken) && !IsTrusted(m, null) && RunsCode(m)).ToList();
+            if (candidates.Count == 0)
+            {
+                settings.SteamTrustGrandfathered = true;
+                SaveSettings();
+                return;
+            }
+            grandfatherCandidates = candidates;
+        }
+
+        private bool grandfatherRunning;
+
+        /// <summary>
+        /// The first-run question: a warning that says what trusting a code mod means, with "trust all of them" or "no, I will choose". Choosing opens the trusted-mods
+        /// list with nothing ticked; Cancel there trusts none. Either way the question is answered for good, and any enabled mod left untrusted is asked about next
+        /// (<see cref="CheckEnabledTrustAsync"/>).
+        /// </summary>
+        private async Task ResolveGrandfatherAsync()
+        {
+            List<ModInfo> candidates = grandfatherCandidates;
+            if (candidates == null || grandfatherRunning) return;
+            grandfatherRunning = true;
+            try
+            {
+                const int shown = 12;
+                List<string> names = candidates.Select(m => m.DisplayName ?? m.Id).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+                string list = string.Join("\n", names.Take(shown).Select(n => "• " + n));
+                if (names.Count > shown) list += "\n" + T("MoreItems", ("Count", names.Count - shown));
+                GrandfatherPrompt prompt = new GrandfatherPrompt
+                {
+                    Title = T("GrandfatherTitle"),
+                    Heading = T("GrandfatherHeading"),
+                    Warning = T("GrandfatherWarning"),
+                    Explain = T("GrandfatherExplain"),
+                    Count = T("GrandfatherCount", ("Count", candidates.Count)),
+                    Mods = list,
+                    Question = T("GrandfatherQuestion"),
+                    Footnote = T("GrandfatherFootnote"),
+                    YesText = T("GrandfatherYes"),
+                    NoText = T("GrandfatherNo")
+                };
+                List<ModInfo> trust;
+                if (await Dialogs.ConfirmGrandfatherAsync(prompt)) trust = candidates;
+                else
+                {
+                    List<TrustedCatalogMod> records = candidates.Select(m => new TrustedCatalogMod { Uid = TrustId(m), Author = (m.Author ?? "").Trim(), Source = m.IsWorkshop ? CatalogTrust.SteamSource : CatalogTrust.LocalSource }).ToList();
+                    TrustedModsViewModel model = new TrustedModsViewModel(records, candidates, new List<KnownSigner>(), (key, args) => T(key, args), startTicked: false, showAuthors: false);
+                    await Dialogs.ShowTrustedModsAsync(model, T("GrandfatherChooseTitle"), T("GrandfatherChooseNote"), T("TrustedModsNone"));
+                    HashSet<string> ticked = new HashSet<string>(model.Ticked().Select(r => r.Uid), StringComparer.OrdinalIgnoreCase);
+                    trust = candidates.Where(m => ticked.Contains(TrustId(m))).ToList();
+                }
+                foreach (ModInfo mod in trust) RecordTrust(mod, null);
+                settings.SteamTrustGrandfathered = true;
+                grandfatherCandidates = null;
+                SaveSettings();
+            }
+            finally { grandfatherRunning = false; }
         }
 
         /// <summary>Shows what the player trusts; what they untick is untrusted (nothing is deleted), and is asked about again at the next scan or install.</summary>
         private async Task OpenTrustedModsAsync()
         {
-            TrustedModsViewModel model = new TrustedModsViewModel(settings.TrustedCatalogMods, AllMods, (key, args) => T(key, args));
+            TrustedModsViewModel model = new TrustedModsViewModel(settings.TrustedCatalogMods, AllMods, settings.KnownSigners, (key, args) => T(key, args));
             if (!await Dialogs.ShowTrustedModsAsync(model, T("TrustedModsTitle"), T("TrustedModsNote"), T("TrustedModsNone"))) return;
             List<TrustedCatalogMod> untrusted = model.Untrusted();
-            if (untrusted.Count == 0) return;
+            List<KnownSigner> forgotten = model.ForgottenAuthors();
+            if (untrusted.Count == 0 && forgotten.Count == 0) return;
             foreach (TrustedCatalogMod record in untrusted) settings.TrustedCatalogMods.Remove(record);
+            foreach (KnownSigner author in forgotten) settings.KnownSigners.Remove(author);
             SaveSettings();
-            SetStatus(T("TrustedModsRevokedStatus", ("Count", untrusted.Count)));
+            if (forgotten.Count == 0) SetStatus(T("TrustedModsRevokedStatus", ("Count", untrusted.Count)));
+            else if (untrusted.Count == 0) SetStatus(T("KnownAuthorsForgottenStatus", ("Count", forgotten.Count)));
+            else SetStatus(T("TrustedModsChangedStatus", ("Mods", untrusted.Count), ("Authors", forgotten.Count)));
         }
 
         private bool trustCheckRunning;
 
         /// <summary>
-        /// At startup and on the Refresh button: every enabled Workshop code mod the player has not approved (subscribed to while it was listed in
-        /// mods.json or a profile, or switched on by another tool) is asked about, one dialog each. No switches it off. Not while the game runs
-        /// (nothing can be switched off then, and it is already loaded).
+        /// At startup and on the Refresh button: the first-run question if it is still open, then every enabled code mod the player has not approved, whatever
+        /// its source (a Workshop mod subscribed to while it was listed in mods.json or a profile, a folder copied into the mods folder, a catalog download from before
+        /// trust existed, or one switched on by another tool), one dialog each. No switches it off. Not while the game runs (nothing can be switched off then,
+        /// and it is already loaded).
         /// </summary>
-        public async Task CheckEnabledSteamTrustAsync()
+        public async Task CheckEnabledTrustAsync()
         {
-            if (trustCheckRunning || !SteamEnabled || GameProcess.IsRunning(settings.GameRoot)) return;
+            if (trustCheckRunning || GameProcess.IsRunning(settings.GameRoot)) return;
             trustCheckRunning = true;
             try
             {
+                await ResolveGrandfatherAsync();
                 bool changed = false;
-                foreach (ModInfo mod in workshopMods.Where(m => IsSelected(m) && !CatalogTrust.IsSteamTrusted(settings.TrustedCatalogMods, m)).ToList())
+                // A trust record that holds a key only stands while the mod's files still verify against that key; that takes hashing them, off the UI thread.
+                // Mods trusted without a key (the usual case) cost nothing here.
+                List<ModInfo> enabled = workshopMods.Concat(managedMods).Where(IsSelected).ToList();
+                Dictionary<string, SignatureCheck> checks = await Task.Run(() => enabled
+                    .Where(m => settings.TrustedCatalogMods.Any(t => t.KeyId != null && string.Equals(t.Uid, TrustId(m), StringComparison.OrdinalIgnoreCase)))
+                    .ToDictionary(m => m.ActiveToken, m => VerifyQuietly(m), StringComparer.OrdinalIgnoreCase));
+                Dictionary<string, string> keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, SignatureCheck> pair in checks)
                 {
-                    if (await ConfirmSteamTrustAsync(mod, true)) continue;
+                    SignatureCheck check = pair.Value;
+                    if (check == null || check.Status != SignatureStatus.Valid) continue;
+                    FollowKeySuccession(check.KeyId, check.Successions); // a handover to this key moves the trust held under the older one
+                    keys[pair.Key] = check.KeyId;
+                }
+                foreach (ModInfo mod in enabled.Where(m => !IsTrusted(m, keys.GetValueOrDefault(m.ActiveToken))).ToList())
+                {
+                    if (await ConfirmCodeTrustAsync(mod, true)) continue;
                     SetEnabledResult result = ModLibrary.SetEnabled(mod, false, settings, modOrder);
                     changed = true;
                     if (result.Outcome == SetEnabledOutcome.Saved) continue;
@@ -782,12 +893,53 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             finally { trustCheckRunning = false; }
         }
 
-        /// <summary>True when the mod may be enabled: it is not a Workshop code mod, it is already trusted, or the player just said yes.</summary>
-        private async Task<bool> ConfirmSteamTrustAsync(ModInfo mod, bool alreadyEnabled = false)
+        /// <summary>
+        /// A verified key handover reached the key a mod is now signed with: the trust and the remembered authors held under the older key(s) move to it (the older key's
+        /// holder chose it, which is proof), and the player is told. Safe to call with nothing: no signer or no statements changes nothing. UI thread only.
+        /// </summary>
+        public void FollowKeySuccession(string signerKeyId, IEnumerable<KeySuccession> verified)
         {
-            if (!mod.IsWorkshop || CatalogTrust.IsSteamTrusted(settings.TrustedCatalogMods, mod) || !RunsCode(mod)) return true;
+            if (signerKeyId == null || verified == null) return;
+            List<string> moved = KeySuccession.Follow(settings.TrustedCatalogMods, settings.KnownSigners, signerKeyId, verified);
+            if (moved.Count == 0) return;
+            Logger.Log("Key succession", "Trust moved from " + string.Join(", ", moved) + " to " + signerKeyId + " (the older key signed the handover).");
+            SaveSettings();
+            SetStatus(T("KeySuccessionFollowed", ("Key", AuthorKey.Fingerprint(signerKeyId))));
+        }
+
+        /// <summary>What a mod's files say about its signature, or null when they cannot be read. Hashes the files: call off the UI thread.</summary>
+        private static SignatureCheck VerifyQuietly(ModInfo mod)
+        {
+            try
+            {
+                return ModSignature.Verify(mod.ContentRoot ?? mod.Folder);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Files that cannot be read cannot be vouched for: no key, so the trust tied to one is asked about again. Logged, never silent.
+                Logger.LogException("Check signature of " + mod.ActiveToken, ex);
+                return null;
+            }
+        }
+
+        /// <summary>True when the mod may be enabled: it holds no code, it is already trusted, or the player just said yes. Workshop and local mods alike.</summary>
+        private async Task<bool> ConfirmCodeTrustAsync(ModInfo mod, bool alreadyEnabled = false)
+        {
+            if (!RunsCode(mod)) return true;
+            SignatureCheck signature;
+            try { signature = await Task.Run(() => ModSignature.Verify(mod.ContentRoot ?? mod.Folder)); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Files the launcher cannot read cannot be vouched for; the question is asked without a signer line, and the reason is logged.
+                Logger.LogException("Check signature of " + mod.ActiveToken, ex);
+                signature = new SignatureCheck { Status = SignatureStatus.Unsigned };
+            }
+            string signedBy = signature.Status == SignatureStatus.Valid ? signature.KeyId : null;
+            if (signedBy != null) FollowKeySuccession(signedBy, signature.Successions);
+            if (IsTrusted(mod, signedBy)) return true;
             string name = mod.DisplayName ?? mod.Id;
             string author = string.IsNullOrWhiteSpace(mod.Author) ? T("TrustAuthorUnknown") : mod.Author;
+            SignerLines signer = TrustSignerText.Describe(this, name, signature.Author ?? author, signedBy, false, KeyChangedFor(mod, signedBy), TrustSignerText.ProblemOf(this, name, signature), signedBy == null ? null : signature.SteamId, mod.IsWorkshop && !string.IsNullOrWhiteSpace(mod.WorkshopCreator) ? mod.WorkshopCreator.Trim() : null);
             Bitmap cover = null;
             if (!string.IsNullOrWhiteSpace(mod.PreviewImage))
             {
@@ -801,10 +953,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Name = name,
                 Version = string.IsNullOrWhiteSpace(mod.Version) ? "" : T("CatalogTrustVersion", ("Version", mod.Version)),
                 Author = T("CatalogTrustAuthor", ("Author", author)),
-                Detail = T("SteamTrustDetail", ("Item", mod.Id)),
+                Detail = mod.IsWorkshop ? T("SteamTrustDetail", ("Item", mod.Id)) : T("LocalTrustDetail", ("Folder", mod.Folder)),
                 Description = mod.Description ?? "",
                 Warning = T("CatalogTrustWarning", ("Author", author)),
-                Notice = alreadyEnabled ? T("SteamTrustEnabledNotice", ("Mod", name)) : "",
+                Notice = alreadyEnabled ? T(mod.IsWorkshop ? "SteamTrustEnabledNotice" : "LocalTrustEnabledNotice", ("Mod", name)) : "",
+                Signer = signer.Signer,
+                SignerNotice = signer.SignerNotice,
+                SignerAlert = signer.SignerAlert,
                 Question = T(alreadyEnabled ? "SteamTrustQuestionEnabled" : "SteamTrustQuestion", ("Author", author), ("Mod", name)),
                 Footnote = T("CatalogTrustFootnote"),
                 YesText = T(alreadyEnabled ? "SteamTrustYesEnabled" : "SteamTrustYes"),
@@ -812,7 +967,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Cover = cover
             };
             if (!await Dialogs.ConfirmTrustAsync(prompt)) return false;
-            CatalogTrust.TrustSteam(settings.TrustedCatalogMods, mod);
+            RecordTrust(mod, signedBy);
+            if (signedBy != null) KnownSigners.Remember(settings.KnownSigners, signature.Author, signedBy, signature.SteamId);
             SaveSettings();
             return true;
         }
@@ -930,7 +1086,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach (ModInfo mod in scanned)
             {
                 if (reused.Any(r => r.Mod == mod)) continue;
-                Mods.Add(new ModRowViewModel(mod, RelayCommand.WithParameter(row => { var _ = ToggleAsync((ModRowViewModel)row); }), settings.ManagedModsRoot) { Strings = key => T(key), SteamOn = () => SteamEnabled, GitHubOn = () => settings.PublishToGitHub });
+                Mods.Add(new ModRowViewModel(mod, RelayCommand.WithParameter(row => { var _ = ToggleAsync((ModRowViewModel)row); }), settings.ManagedModsRoot) { Strings = key => T(key), SteamOn = () => SteamEnabled, GitHubOn = () => settings.PublishToGitHub, TrustCheck = IsTrusted });
             }
             populating = false;
             RefreshRowStates();
@@ -1083,7 +1239,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             if (row == null || populating) return;
             bool enable = !IsSelected(row.Mod);
-            if (enable && !await ConfirmSteamTrustAsync(row.Mod))
+            if (enable && !await ConfirmCodeTrustAsync(row.Mod))
             {
                 Refresh();
                 return;
@@ -1367,6 +1523,48 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 mod.GitHubStatus = PublishStatus.Unknown;
                 mod.GitHubChanges = new List<string>();
             }
+            try { if (ModSigningState.Evaluate(mod, settings.SignMods, settings.AuthorName)) QueueSignatureCheck(mod); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.LogException("Check the signature of " + (mod.DisplayName ?? mod.Id), ex);
+                mod.Signature = null;
+            }
+            signingInputs = settings.SignMods + "|" + settings.AuthorName;
+        }
+
+        private string signingInputs;
+
+        // Downloaded mods that carry a signature are checked in full (every file hashed) one after another off the UI thread; each result is shown as it arrives.
+        private readonly System.Collections.Concurrent.ConcurrentQueue<ModInfo> signatureQueue = new System.Collections.Concurrent.ConcurrentQueue<ModInfo>();
+        private int signatureWorkerRunning;
+
+        private void QueueSignatureCheck(ModInfo mod)
+        {
+            signatureQueue.Enqueue(mod);
+            if (Interlocked.Exchange(ref signatureWorkerRunning, 1) == 1) return;
+            Task.Run(() =>
+            {
+                try
+                {
+                    while (signatureQueue.TryDequeue(out ModInfo next))
+                    {
+                        SignatureCheck check = null;
+                        try { check = ModSigningState.CheckDownloaded(next); }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            Logger.LogException("Check the signature of " + (next.DisplayName ?? next.Id), ex);
+                        }
+                        if (check == null) continue;
+                        ModInfo done = next;
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            done.Signature = check;
+                            Mods.FirstOrDefault(r => ReferenceEquals(r.Mod, done))?.RefreshPublishState();
+                        });
+                    }
+                }
+                finally { Interlocked.Exchange(ref signatureWorkerRunning, 0); }
+            });
         }
 
         /// <summary>Compares the mod's folder with its record right now, so a dialog about to open shows the folder as it is and not as of the last scan.</summary>
@@ -1817,7 +2015,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 string folder = LocalModManager.Create(settings.ManagedModsRoot, name, localization ? T("LocalizationModDescription") : "");
                 LauncherMetaWriter.StampAuthor(folder, settings.AuthorName, true);
-                LauncherMetaWriter.StampUid(folder); // the mod's identity from its first moment, so it never slips
+                string madeUid = LauncherMetaWriter.StampUid(folder); // the mod's identity from its first moment, so it never slips
+                // A mod made here is the player's own, so it is trusted from the start (not by its author name, which any mod could copy).
+                settings.TrustedCatalogMods.Add(new TrustedCatalogMod { Uid = madeUid, Author = (settings.AuthorName ?? "").Trim(), Source = CatalogTrust.LocalSource });
+                SaveSettings();
                 // A language the launcher has a pack for is recorded, so the in-game widget speaks it while this mod is enabled.
                 if (localization)
                 {
@@ -1929,7 +2130,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 SaveSettings();
                 LocalModManager.Delete(mod, settings.ManagedModsRoot);
                 // Deleting a mod forgets the trust given to it, without asking: downloading it again asks again.
-                if (CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.Uid) > 0) SaveSettings();
+                if (CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.Uid) + CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.ActiveToken) > 0) SaveSettings();
                 Refresh();
                 SetStatus(T("ModDeletedStatus", ("Mod", name)));
             }
@@ -2402,6 +2603,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
 
             string contentFolder = mod.ContentRoot ?? mod.Folder;
+            // The description edits below change files the signature covers, so the signature is made after them (see SignForPublish below).
             // Someone edited the description on Steam and this publish would replace it: the author decides whose copy wins.
             bool useSteamDescription = false;
             if (editor.ReplaceDescription && editor.ShowDescriptionEditedOnSteam)
@@ -2430,6 +2632,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 RollBackVersion(mod, versionBefore, versionWritten);
                 await Dialogs.ShowMessageAsync(T("PublishFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+                return;
+            }
+            string signProblem = SignForPublish(mod, contentFolder, metadata.Version);
+            if (signProblem != null)
+            {
+                RollBackVersion(mod, versionBefore, versionWritten);
+                await Dialogs.ShowMessageAsync(signProblem, "DW2 Mod Launcher");
                 return;
             }
             publishRunning = true;
@@ -2666,6 +2875,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             if (metaError != null) return new ReleaseReport { Text = FailureText(T("ReleaseLauncherJson", ("Mod", name), ("Problem", metaError))), NeedsAttention = true };
             string repo = (meta?.releaseRepo ?? "").Trim();
             if (repo.Length == 0) return new ReleaseReport { Text = FailureText(T("ReleaseNoRepo", ("Mod", name))), NeedsAttention = true };
+            // The folder changed since the Steam upload (its Workshop id was written), so the release gets its own signature.
+            string signProblem = SignForPublish(mod, contentFolder, metadata.Version);
+            if (signProblem != null) return new ReleaseReport { Text = FailureText(signProblem), NeedsAttention = true };
             string work = Path.Combine(UserDataRoot.GetCache(), "Releases");
             try
             {
@@ -2711,6 +2923,39 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Logger.LogException("GitHub release of " + name, ex);
                 steps?.Set(1, StepState.Failed);
                 return new ReleaseReport { Text = FailureText(ex.Message), NeedsAttention = true };
+            }
+        }
+
+        /// <summary>
+        /// Signs the mod's folder as it is now when the author turned signing on (docs/plans/mod-signing.md), just before something is sent: the Steam upload
+        /// and the GitHub release each see the folder at their own moment, so each gets its own signature (a valid one already there is kept). Returns null
+        /// when publishing may go on, or the sentence saying why it must stop: signing on with no usable key, signing off while the folder carries a
+        /// signature (it would ship stale or under someone else's name), or a mod that cannot be signed.
+        /// </summary>
+        private string SignForPublish(ModInfo mod, string contentFolder, string version)
+        {
+            string signatureFile = Path.Combine(contentFolder, ModSignature.FileName);
+            if (!settings.SignMods)
+                return File.Exists(signatureFile) ? T("SigningOffButSigned", ("File", ModSignature.FileName)) : null;
+            AuthorKey key;
+            try { key = AuthorKeyStore.Load(UserDataRoot.Get()); }
+            catch (InvalidDataException ex)
+            {
+                Logger.LogException("Load author key", ex);
+                return T("SigningKeyBroken", ("Problem", ex.Message));
+            }
+            if (key == null) return T("SigningNoKey");
+            LauncherMeta meta = LauncherMetaReader.TryRead(mod, out string metaError);
+            if (metaError != null) return T("ReleaseLauncherJson", ("Mod", mod.DisplayName ?? mod.Id ?? ""), ("Problem", metaError));
+            try
+            {
+                ModSignature.EnsureSigned(contentFolder, key, meta?.uid, meta?.author, version, DateTime.UtcNow);
+                return null;
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.LogException("Sign " + mod.DisplayName, ex);
+                return T("SigningFailed", ("Mod", mod.DisplayName ?? mod.Id ?? ""), ("Problem", ex.Message));
             }
         }
 
@@ -2983,6 +3228,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 foreach (CatalogPendingUpdate p in pending)
                 {
                     // New code from an author the player never said they trust is never installed unasked; Browse asks.
+                    FollowKeySuccession(p.Entry.Signer?.KeyId, p.Entry.Signer?.Successions);
                     if (CatalogTrust.MustAsk(settings.TrustedCatalogMods, p.Entry)) { needTrust++; continue; }
                     string zip = null;
                     try

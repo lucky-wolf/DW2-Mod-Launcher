@@ -29,7 +29,7 @@ namespace DW2ModLauncher.Avalonia
             {
                 main.WindowShown();
                 main.CleanUpFinishedUpdate();
-                await main.CheckEnabledSteamTrustAsync();
+                await main.CheckEnabledTrustAsync();
                 await main.BeginWorkshopUpdateCheck(false);
                 await main.BeginCatalogUpdateCheckAsync();
                 await main.CheckForLauncherUpdateAsync(false);

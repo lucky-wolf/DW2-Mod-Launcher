@@ -21,9 +21,13 @@ namespace DW2ModLauncher.Avalonia.Views
             CancelButton.Click += delegate { Close(); };
         }
 
-        public SettingsDialog(SettingsViewModel settings) : this()
+        /// <summary>Shows the general settings, or with <paramref name="authoring"/> the page for people who make mods. Both edit the same view model, so either OK saves everything.</summary>
+        public SettingsDialog(SettingsViewModel settings, bool authoring) : this()
         {
             DataContext = settings;
+            GeneralPage.IsVisible = !authoring;
+            AuthoringPage.IsVisible = authoring;
+            if (authoring) Title = settings.L["SettingsSectionAuthoring"];
         }
 
         protected override void OnClosed(System.EventArgs e)

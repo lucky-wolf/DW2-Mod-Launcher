@@ -42,6 +42,8 @@ namespace DW2ModLauncher.Avalonia.Services
         Task<int> ChooseAsync(string message, string title, IList<string> buttons, IList<string> tooltips = null);
         /// <summary>The trust question for a downloaded code mod (author, name, version, cover art, the warning); true only when the player chose Yes.</summary>
         Task<bool> ConfirmTrustAsync(Views.TrustPrompt prompt);
+        /// <summary>The first-run question: trust every Workshop code mod already in use, or choose. True only for "trust all".</summary>
+        Task<bool> ConfirmGrandfatherAsync(Views.GrandfatherPrompt prompt);
         /// <summary>The window listing trusted mods with a tick each; true when the player pressed OK (read what they unticked from the view model).</summary>
         Task<bool> ShowTrustedModsAsync(TrustedModsViewModel model, string title, string note, string empty);
         /// <summary>Null if the user cancelled.</summary>
@@ -49,7 +51,7 @@ namespace DW2ModLauncher.Avalonia.Services
         /// <summary>Pick one or more strings from a list (click to toggle); the chosen ones in list order, or null if the user cancelled.</summary>
         Task<IList<string>> PickManyFromListAsync(string title, string note, IList<string> items);
         /// <summary>The entered text (never blank), or null if the user cancelled. <paramref name="hint"/> turns the text typed so far into a note shown under the box.</summary>
-        Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null);
+        Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null, bool secret = false);
         /// <summary>The rename prompt: a title box and a folder box (the folder follows the title until edited). { title, folder }, or null if the user cancelled.</summary>
         Task<string[]> PromptRenameAsync(string title, string intro, string titleLabel, string folderLabel, string initialTitle, string initialFolder, Func<string, string> folderFor, Func<string, string> hint, Func<string, bool> folderInvalid);
         /// <summary>Checks off topic tags from <paramref name="known"/> (the <paramref name="selected"/> ones start checked) and lets new ones be typed in (see TagPickerDialog); null if the user cancelled.</summary>
@@ -62,8 +64,8 @@ namespace DW2ModLauncher.Avalonia.Services
         Task CopyTextAsync(string text);
         /// <summary>Null if the user cancelled.</summary>
         Task<string> PickFileAsync(string title, string startFolder, string filterName, params string[] patterns);
-        /// <summary>Shows the launcher settings in a modal window; completes when it is closed. Pickers and messages opened from it sit on top of it.</summary>
-        Task ShowSettingsAsync(SettingsViewModel settings);
+        /// <summary>Shows the launcher settings in a modal window (the page for mod authors when <paramref name="authoring"/>); completes when it is closed. Pickers and messages opened from it sit on top of it.</summary>
+        Task ShowSettingsAsync(SettingsViewModel settings, bool authoring);
         /// <summary>Shows the mod catalog's Browse window; completes when it is closed.</summary>
         Task ShowCatalogAsync(CatalogViewModel catalog);
         /// <summary>Shows the About box (version and a link to the releases page); completes when it is closed.</summary>

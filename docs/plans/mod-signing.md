@@ -1,55 +1,27 @@
 # Mod author signing (opt-in)
 
-An author can sign what they publish, with a key they make and keep themselves. A player's launcher can then say, before it asks "do you trust this code?", that the files are exactly what the holder of one particular key published, and notice when a mod stops being signed by that key. Supersedes item 5 of [mod-catalog.md](mod-catalog.md). Written 2026-11-30; the launcher side is built (see "State"), the catalog side is not.
+An author can sign what they publish with a key they make and keep. Before asking "do you trust this code?", a player's launcher can say the files are exactly what the holder of one key published, and notice when a mod stops being signed by that key or when a key contradicts what Steam or the player already knows. Replaces item 5 of [mod-catalog.md](mod-catalog.md). Last updated 2026-11-30.
 
-## Goals and non-goals
+**State:** the launcher side is built and tested (1017 tests). The catalog Action half (`build-index.py` in the catalog repo) is written and cross-checked against launcher-made manifests but has **not run on the live catalog**. Nothing has been seen in the running UI yet (Settings section, trust dialog lines, Known authors tab, export choice).
 
-- **Opt-in.** Nothing changes for an author who does not turn it on, and an unsigned mod stays fully valid everywhere. A signature only ever *adds* information. Missing signatures are never an error, never a warning, never a reason to refuse.
-- **The author owns the key.** The launcher makes it, the author exports it (to move machines, to back it up) and imports it. No server of ours holds anything, nothing is registered anywhere.
-- **What a signature proves:** these exact files, for this `uid`, `author` and `version`, were signed by whoever holds the private half of key K. Combined with "the player trusted key K before", that is authorship.
-- **What it does not prove:** that K belongs to the person the name says. Anyone can make a key and write "Mordachai" as the author. The launcher closes most of that gap by remembering which key it first saw for each author name (trust on first use, below); it cannot close it for a player's very first mod from an author.
-- Not a malware scanner, not a replacement for the trust question; it feeds it.
+## Principles
 
-## The one algorithm
+- **Opt-in, additive.** An unsigned mod is fully valid everywhere and never warned about. A signature only adds information. A signature that *is* there must hold, or the install/release is refused.
+- **The author owns the key.** No server of ours holds or registers anything. There is no central register of who owns a name, so a signature proves "the same key signed these files", never "this key is that person". The launcher narrows the gap with trust on first use, Steam, and the catalog's first-claim pins (below).
+- **One algorithm, fixed on purpose.** ES256: ECDSA on P-256 with SHA-256, 64-byte `r || s` signatures, public key as base64 SubjectPublicKeyInfo. In .NET's BCL on Windows and Linux and in Python `cryptography` (Ed25519 is not in the BCL). `SigningAlgorithms` is the allow-list; any other `alg`, any other curve, is **Invalid**, never "unsigned". A second algorithm means a launcher release that learns it.
+- **No new trust from names.** An author name in a signature is only a claim. "Own mods" are never exempted by author name (any mod could copy it); mods made with Create Mod are trusted at creation instead.
 
-**ES256: ECDSA on curve NIST P-256 with SHA-256, signature as the 64-byte `r || s` form (IEEE P1363), public key as base64 SubjectPublicKeyInfo (DER).** Every key and signature file names it in `alg`.
+## Keys (`AuthorKey`, `AuthorKeyStore`)
 
-Why this and nothing else:
-- It is in .NET's own library on Windows and Linux (no dependency, MIT constraint kept), and a Python `cryptography` call verifies it (the catalog's Action), and so does every JWT library.
-- Ed25519 is nicer but .NET's BCL has no implementation; it would mean vendoring a crypto library for a feature most authors will not use.
-- **Fixed, not flexible, on purpose.** A verifier that accepts "whatever `alg` the file says" can be talked into the weakest one. The launcher accepts exactly the allow-list in `SigningAlgorithms` (today: `ES256`); anything else is an *invalid* signature, never "unsigned". A second algorithm later means a launcher release that learns it, and signatures made before keep verifying.
-- Keys are P-256 only (a key on another curve is refused on import and on verify). RSA, DSA, SHA-1 and MD5 are refused.
+- One key per launcher user, `<data root>/AuthorKey/author-key.json` (roaming folder; moves with `--data-root`). `keyId` = first 16 bytes of SHA-256 of the public key DER, lower-case hex (32 chars); people see the **fingerprint** in groups of four. The author name given at creation is a label only.
+- **At rest:** Windows encrypts the whole record with **DPAPI for the current user** (`ProtectedData`, no prompt; the one added dependency, Microsoft, MIT). A copied file (backup, sync, other user) is useless; a program running as the same user can still decrypt it. Linux: plain text, mode 600 (every desktop's keyring differs). A plain file is protected the first time it loads on Windows. A key Windows cannot unlock is an error pointing to **Import key...**, never "no key"; creating a key tells the author to export it at once.
+- **Export** (`.dw2key`): passphrase-protected (PKCS#8 PBES2, AES-256-CBC, PBKDF2-SHA-256, 600,000 iterations; passphrase at least 8 characters, typed twice, hidden) or, by explicit choice, **no passphrase** (`"protection": "none"`, the private key as is, for a password manager; the status line says to delete the file). Import reads either kind (`AuthorKey.NeedsPassphrase`), checks the public key and key id match the private key, and asks before replacing a key. Exports carry the Steam link and key handovers.
+- **Steam link.** A key made with Steam on is linked to the account logged in here (SteamID64 from Steam's `config/loginusers.vdf`, no network); a key made without gets **Link to Steam** later. One-way: a linked key refuses another account (`WithSteamId`). The link is an attribute of the key, not part of its identity.
+- **Lost key:** unrecoverable. Players who trusted it are asked about a new one unless the old key handed over (below) or the catalog owner approved the move.
 
-## Keys
+## What is signed (`ModSignature`)
 
-- One **author key** per launcher user, kept in `<data root>/AuthorKey/author-key.json` (the roaming settings folder, because it cannot be fetched again; with `--data-root` it moves with the rest). Contents: format, `alg`, the author name given at creation (a label only), `keyId`, `publicKey`, `privateKey` (PKCS#8, base64). It is stored unencrypted, like an SSH key without a passphrase, protected by the OS account (mode 600 on Linux); asking for a passphrase at every publish would only make authors turn signing off.
-- **`keyId`** = the first 16 bytes of SHA-256 of the public key's DER, lower-case hex (32 characters). People see it as the **fingerprint**, in groups of four (`3f2a 91bc ...`).
-- **Create** (Settings, Mod signing): makes the key. If a key already exists it asks first and says the old one is lost unless it was exported.
-- **Export** (`.dw2key` file): a JSON file holding format, `alg`, author label, `keyId`, `publicKey` and the private key **encrypted with a passphrase the author types** (PKCS#8 PBES2: AES-256-CBC, PBKDF2 with HMAC-SHA-256, 600,000 iterations). A passphrase is required (at least 8 characters, no other rule; shorter is refused with a message, not padded). The public key alone can be copied from Settings for anyone who wants to check by hand.
-- **Import**: asks for the file and the passphrase, decrypts, checks that the public key and `keyId` in the file match the private key, and then replaces the current key (asking first when there is one). A wrong passphrase or a damaged file is reported as exactly that.
-- **Lost key:** nothing can be recovered. A new key is a new identity: players who trusted the old one are asked again (this is the "downgrade/different key" case below), and the catalog needs the owner's approval to accept the new key for an existing `uid`.
-
-## What is signed
-
-A mod folder's files at the moment a release or upload is made, as one **signature file**, `dw2modlauncher.sig.json`, in the mod's root (next to `mod.json`; the game reads only `mod.json`, so it ignores it, as it does `dw2modlauncher.json`).
-
-```json
-{
-  "format": "dw2ml-signature",
-  "version": 1,
-  "alg": "ES256",
-  "keyId": "3f2a91bc...",
-  "publicKey": "<base64 SubjectPublicKeyInfo>",
-  "uid": "<the mod's uid>",
-  "author": "Mordachai",
-  "modVersion": "1.2.3",
-  "signedUtc": "2026-11-30T12:00:00Z",
-  "files": { "mod.json": "<sha256 hex>", "Foo.dll": "<sha256 hex>", ... },
-  "signature": "<base64, 64 bytes>"
-}
-```
-
-The signature is over this exact UTF-8 text (LF line ends, no trailing spaces), rebuilt by the verifier from the fields above, never from the JSON bytes (so JSON formatting never matters):
+`dw2modlauncher.sig.json` in the mod root (the game ignores it). Fields: `format` `dw2ml-signature`, `version` 1, `alg`, `keyId`, `publicKey`, `uid`, `author`, optional `steamId`, `modVersion`, `signedUtc`, `files` (path to SHA-256 hex), `signature`, optional `successions`. The signature is over this text, rebuilt by the verifier (never the JSON bytes), LF line ends:
 
 ```
 DW2ML-SIGNATURE-1
@@ -57,53 +29,50 @@ alg ES256
 key <keyId>
 uid <uid>
 author <author>
+steam <steamId>        (only when the key is linked)
 version <modVersion>
 signed <signedUtc>
-file <sha256 hex> <relative path with />     (one line per file, ordinal path order)
+file <sha256 hex> <path with />      (one per file, ordinal path order, UTF-16 code unit order)
 ```
 
-- **The files:** every file the publish sends (`PublishedState.ContentFiles`) except the signature file itself, `changelog.txt` (it is stamped *after* an upload, and nothing runs it) and the hook manifest (already metadata). Hashes are of the raw bytes: no line-ending or JSON tolerance, a signature is strict.
-- `author`, `version` and file paths may not contain control characters (they are line-based); signing refuses such a mod, naming it.
-- **One signature per upload, made at that moment.** `mod.json` gets its `workshopId` after the Steam upload, so the Steam upload and the GitHub release see different bytes. The launcher signs just before each: before the Steam upload, and again before the GitHub release (and after the id write for a Steam-only publish). Each copy is valid for what it holds. A re-sign that would change nothing (same files, version, key, author, uid) keeps the existing file, so a republish does not look like "changed files" to the release check.
-- **Verification** (`ModSignature.Verify(folder)`) returns one of:
-  - **Unsigned**: no signature file.
-  - **Valid**: the signature checks and every listed file is present with the listed hash, and no other publishable file is present.
-  - **Altered**: the signature checks but files differ (listed: changed, missing, extra). The mod was edited after signing.
-  - **Invalid**: the file is unreadable or malformed, names an unsupported `alg` or a key not on P-256, `keyId` does not match the public key, or the signature does not verify.
-- Hashing every file of a mod costs time, so verification runs when it matters (before an install is finished, when a Workshop mod is enabled and asked about, on demand), never on every scan. A scan may read the signature file's *claim* (key and author) without hashing, which is cheap and shown as unverified.
+- **Files:** everything `PublishedState.ContentFiles` sends except the signature file, `changelog.txt` (stamped after an upload) and the hook manifest. Raw-byte hashes, no line-ending or JSON tolerance. Author, version and paths may not hold control characters.
+- **One signature per upload, made at that moment** (`MainViewModel.SignForPublish`): before the Steam upload and again at the start of the GitHub release, because `mod.json` gets its `workshopId` between them. `EnsureSigned` keeps a signature that would not change (same files, version, key, author, uid, steam id, handovers), so a republish is not "changed files".
+- **`Verify`** returns Unsigned, Valid, Altered (signature holds, files differ: `≠` changed, `-` missing, `+` extra) or Invalid. `ReadClaim` reads the claim without hashing (cheap, `Checked == false`, shown as unverified). Hashing every file is slow: verify when it matters (install, enabling a mod, the startup check for mods whose trust holds a key), never on every scan.
+- **Publishing:** `LauncherSettings.SignMods` (default off). On with no usable key: publish stops, naming Settings. Off while the folder holds a signature: publish stops (it would ship stale or under someone else's name); the launcher never deletes it. `ReleasePackager` refuses a folder whose signature is Altered/Invalid and adds `signedBy` (`alg`, `keyId`, `publicKey`, `steamId`, `successions`) plus the whole `signature` to the manifest, so the catalog verifies without downloading a zip (which would add a public download).
 
-## Publishing (opt-in)
+## Trust (`CatalogTrust`, `KnownSigners`, `TrustSignerText`)
 
-- Setting **Sign my mods when I publish** (`LauncherSettings.SignMods`, default off) in Settings, Mod signing.
-- On with no key: publish stops before anything is sent and says to create or import one in Settings. Never signs with some other key, never publishes unsigned instead.
-- Off, but the mod folder holds a signature file: publish stops and says so (a stale signature would ship as "Altered", and a signature that is someone else's would ship under their name). The author deletes the file or turns signing on; the launcher never deletes it.
-- The signed `author` is the one stamped into `dw2modlauncher.json` for this publish.
-- The GitHub manifest (`<tag>.manifest.json`) gains `signedBy: { alg, keyId, publicKey }` when the folder is signed. Catalog index entries carry the same as `signedBy`, optional.
+- **The question shows** *Signed by {Author}, key {fingerprint}* (green) for a signed mod: from the index before a catalog download (checked again after), from the folder for local/Workshop mods. Unsigned: no line, no warning.
+- **Records pin the key.** `TrustedCatalogMod.KeyId`: a signed mod's later releases must carry the same key. Signed-then-unsigned or another key is a new question (orange) naming both keys. A record without a key trusts as before (adopting signing re-asks nobody).
+- **Known signers** (`LauncherSettings.KnownSigners`: author, key, optional Steam account), recorded on the player's own Yes: another key under a remembered author name is an orange clash, and the green line is not shown. The Trusted mods window's **Known authors** tab lists them; unticking forgets one (trust already given stays).
+- **Steam account checks (red alerts):** a Workshop mod whose signature names account X but whose item's real creator (`ModInfo.WorkshopCreator`) is Y; an account the player knows under key K1 named by K2; a key that now names another account. A signed non-Workshop mod naming an account is shown as a claim only ("cannot check"). A Steam ID is public, so it proves something only where Steam supplies the other half.
+- **Installer:** `CatalogInstaller.VerifySignature` (before the mods folder is touched): a listed signature must be Valid with that key, uid, author, steam id and version; an unlisted one may be absent or Valid but never Altered/Invalid.
 
-## Installing and trust
+## Key succession (`KeySuccession`)
 
-- **Catalog install** (`CatalogInstaller.VerifySignature`, after unpacking, before anything in the mods folder changes): when the entry lists `signedBy`, the unpacked mod must verify as **Valid** with that exact key, uid, author and version, else the install is refused naming what differs. When the entry lists none, a signature file that is Altered or Invalid still refuses (a release that carries a broken signature is not what its author published); Valid or absent is accepted.
-- **The trust question** (`TrustDialog`) shows a line under the author for a signed mod: *Signed by {Author}, key {fingerprint}* (from the index before a catalog download, checked again after; from the folder for a Workshop mod, verified when the dialog is built). An unsigned mod gets no line and no warning (opt-in).
-- **Trust records pin the key.** `TrustedCatalogMod` gains `KeyId`. A record made for a signed mod carries it; later releases must be signed by the same key to count as trusted. **A mod that was signed and no longer is, or is signed by another key, is a new question**, and the dialog says which (orange, naming old and new key). A record with no `KeyId` (the mod was unsigned when trusted) keeps trusting the mod as before, so adopting signing never re-asks anyone.
-- **Author names are remembered** (`LauncherSettings.KnownSigners`: author name, key): the first time a player says Yes to a signed mod, the key is recorded for that author name. When another signed mod claims the *same author name* with a *different key*, the dialog warns in orange: earlier mods by {Author} were signed with key X, this one with key Y. This is what makes "signed by Mordachai" mean something after the first mod, since anyone can write a name. Removing a mod's trust does not forget the author's key; the Trusted mods window can.
-- Steam Workshop code mods: the same line and key pin, using the local folder. A Workshop mod whose trust record holds a key and whose files now name another key (or none) is asked again at the startup/Refresh scan, as a mod moved to another source is for the catalog.
+A key hands over to another by a statement the **old key signs** (`DW2ML-SUCCESSION-1 / alg / from / to / author / signed`; carries the old public key, verifies alone). Settings offers it whenever a usable key is replaced (create or import); statements chain (K0 to K1 to K2) and travel in the key file/export, in every signature (`successions`, outside the signed statement) and in `signedBy.successions`.
 
-## The catalog side (not built)
+- A launcher that meets a signature or catalog entry with verified handovers back to a key it holds trust under **moves** the trust records and known authors to the new key (`FollowKeySuccession`, called wherever trust is decided; status line and log). Unverifiable or misdirected statements are ignored and logged.
+- It adds no power to a thief (a leaked K1 can sign releases as K1 anyway) and cannot help a lost key.
+- **Lost key:** the catalog owner's `pointers.json` `keySuccessors` counts in the catalog as a handover for all pins and is published in the index. A launcher only mentions it in the question and **still asks** (a compromised catalog must not move trust).
 
-`build-index.py` keeps `signedBy` from the manifest into the index entry, and pins each `uid` to the key that first signed it, alongside the existing pin to the repo: a later release of that `uid` that is unsigned or signed by another key is refused and reported unless `pointers.json` `approved` names the new key (the same approval line that moves repos). Verifying the signature in the Action (download the zip, check with Python's `cryptography`) is a hardening on top: a forged `signedBy` is already caught by the launcher on download, so the first version of the pin can compare the claimed `keyId` only. The launcher's own check covers a compromised catalog.
+## Catalog side (catalog repo `build-index.py`, README)
 
-## Order of work
+Verifies each signature (rebuilds the statement exactly as the launcher does, ES256 via `cryptography`, installed by the workflow). A claim of a key without its signature is rejected. Pins, which **refuse** (log, keep the mod's last listing): a **uid stays with its key**; an **author name belongs to its first key** (oldest claim first; unsigned mods are not covered, so nothing published before signing is delisted); a **Steam account belongs to the first key naming it**, and a key may not change accounts. A verified handover, or a `keySuccessors` entry, lets the new key take the pins over. Approvals in `pointers.json`: `approvedKeys` (uid), `approvedAuthors` (name), `approvedSteamIds` (account), `keySuccessors`. The index keeps `signedBy` (with verified `successions`), not the signature.
 
-1. Core: `SigningAlgorithms`, `AuthorKey` (+ store, export, import), `SigningStatement`, `ModSignature` (sign, verify, read claim) with tests. **Built.**
-2. Settings, Mod signing section: switch, create, export, import, copy fingerprint. **Built.**
-3. Publish: sign before each upload; the stop conditions above; manifest `signedBy`. **Built.**
-4. Catalog entry `signedBy`, installer verification. **Built.**
-5. Trust: dialog line, `KeyId` on records, known signers, downgrade/different-key questions, Steam. **Built.**
-6. Catalog repo: pass `signedBy` through, pin `uid` to key. **Not built.**
-7. Mod list / details: show a signed mark and the signer for installed mods (claim cheaply, verified on demand). **Not built.**
+## Description token
 
-## Open questions
+`{authorkey}` in `description.bbcode` is filled with the key's fingerprint at publish (`DescriptionTokens`; an error with no key; read lazily). For a Steam page that says which key is yours.
 
-- Several keys (a team publishing under one name from two machines uses one exported key today; a shared studio key is the same thing).
-- Revocation: a leaked key cannot be revoked. A new key plus the catalog owner's approval is the whole story for now; a published revocation list is possible later.
-- Whether the catalog should show a "signed" badge in Browse (it can, from `signedBy`, unverified until downloaded).
+## Durable gotchas
+
+- **The signed statement exists in two places** (`ModSignature.Statement`, `KeySuccession.Statement` in C#; `statement()`, `succession_statement()` in `build-index.py`). There is no automated cross-language test. After any change to either, dump a manifest from a throwaway C# test (sign a folder with non-ASCII and mixed-case file names, `ReleasePackager.Package`) and run the Python verifier on it; that is how it was checked.
+- A running launcher from this repo blocks `scripts/build.py`; verify into `temp/scratch-out` / `temp/scratch-avalonia` instead, never close it.
+- New UI keys are English-only (translation pass later). `ModSigningTests` covers most of this; the Windows DPAPI tests return early off Windows and the Linux plain-file tests return early on Windows, so each runs on its own OS (CI has Ubuntu).
+
+## Open
+
+- Not seen in the running UI yet; the catalog Action has not run live; Linux paths untested on Linux.
+- Catalog cross-check of a claimed Steam account against the Workshop item named in the manifest (its creator).
+- Mod list / details: a signed mark and signer for installed mods (`ReadClaim`, verified on demand). The Trusted mods window could show each record's key.
+- Several keys per author (today: one exported key moved between machines). No revocation of a leaked key beyond the owner's approvals. GitLab pointers cannot carry a signature. A "signed" badge in Browse.

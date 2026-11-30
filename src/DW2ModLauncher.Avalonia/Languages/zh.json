@@ -579,7 +579,6 @@
   "LocalizationScopeMod": "单个模组",
   "LocalizationScopeModTip": "仅收集从列表中指定的单个模组的文本。你可以只翻译该模组（例如 XL），不包含游戏本体。",
   "AddTranslation": "添加译文…",
-  "AuthorMenu": "模组作者",
   "PublishMenu": "发布…",
   "PublishTitle": "发布",
   "PublishTo": "发布到",

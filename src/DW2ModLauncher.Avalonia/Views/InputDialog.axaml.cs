@@ -20,8 +20,11 @@ namespace DW2ModLauncher.Avalonia.Views
         /// <param name="hint">Optional live note shown under the box (e.g. the folder name the text will become).</param>
         /// <param name="choices">Optional existing values offered in a drop-down; the text can still be typed freely.</param>
         /// <param name="isInvalid">Optional rule that disables OK for a typed value (e.g. a name that is already taken).</param>
-        public InputDialog(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null) : this()
+        /// <param name="secret">The text is a passphrase: shown as dots, and handed back exactly as typed (spaces included), never trimmed.</param>
+        public InputDialog(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null, bool secret = false) : this()
         {
+            this.secret = secret;
+            if (secret) InputBox.PasswordChar = '•';
             Title = title;
             LabelText.Text = label;
             OkButton.Content = okText;
@@ -43,7 +46,8 @@ namespace DW2ModLauncher.Avalonia.Views
             void Update()
             {
                 string text = read();
-                OkButton.IsEnabled = text.Trim().Length > 0 && (isInvalid == null || !isInvalid(text.Trim()));
+                string checkedText = secret ? text : text.Trim();
+                OkButton.IsEnabled = text.Trim().Length > 0 && (isInvalid == null || !isInvalid(checkedText));
                 HintText.Text = hint == null ? "" : hint(text);
                 HintText.IsVisible = hint != null;
             }
@@ -66,9 +70,11 @@ namespace DW2ModLauncher.Avalonia.Views
             };
         }
 
+        private readonly bool secret;
+
         private void Accept(string raw)
         {
-            string text = (raw ?? "").Trim();
+            string text = secret ? raw ?? "" : (raw ?? "").Trim();
             if (text.Length > 0 && OkButton.IsEnabled) Close(text);
         }
     }

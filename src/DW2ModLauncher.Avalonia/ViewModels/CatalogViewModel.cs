@@ -13,6 +13,7 @@ using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services;
 using DW2ModLauncher.Core.Services.Catalog;
 using DW2ModLauncher.Core.Services.Publishing;
+using DW2ModLauncher.Core.Services.Signing;
 using DW2ModLauncher.Avalonia.Views;
 
 namespace DW2ModLauncher.Avalonia.ViewModels
@@ -409,11 +410,20 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             foreach (CatalogEntry e in entries)
             {
+                main.FollowKeySuccession(e.Signer?.KeyId, e.Signer?.Successions);
                 if (!CatalogTrust.MustAsk(main.LauncherSettings.TrustedCatalogMods, e)) continue;
                 // The same ID turning up at another source or under another author is not the mod the player trusted, however it presents itself.
                 TrustedCatalogMod before = CatalogTrust.PreviousElsewhere(main.LauncherSettings.TrustedCatalogMods, e);
+                SignerLines signer = TrustSignerText.Describe(main, e.Name, e.Author, e.Signer?.KeyId, true, CatalogTrust.KeyChanged(main.LauncherSettings.TrustedCatalogMods, e), null, e.Signer?.SteamId);
+                // The catalog's owner may have approved this key as the old one's successor. That is the owner's word, not proof from the old key, so it only adds a line: the question is still asked.
+                TrustedCatalogMod keyChanged = CatalogTrust.KeyChanged(main.LauncherSettings.TrustedCatalogMods, e);
+                if (keyChanged != null && e.Signer != null && index != null && index.KeySuccessors.TryGetValue(keyChanged.KeyId, out string approvedTo) && string.Equals(approvedTo, e.Signer.KeyId, StringComparison.OrdinalIgnoreCase))
+                    signer.SignerNotice += (signer.SignerNotice.Length > 0 ? "\n\n" : "") + main.T("TrustKeySuccessorApproved", ("Mod", e.Name), ("OldKey", AuthorKey.Fingerprint(keyChanged.KeyId)), ("Key", AuthorKey.Fingerprint(e.Signer.KeyId)));
                 TrustPrompt prompt = new TrustPrompt
                 {
+                    Signer = signer.Signer,
+                    SignerNotice = signer.SignerNotice,
+                    SignerAlert = signer.SignerAlert,
                     Notice = before == null ? "" : main.T("CatalogTrustMoved", ("Mod", e.Name), ("OldAuthor", before.Author), ("OldSource", before.Source), ("Author", e.Author), ("Source", CatalogTrust.SourceOf(e))),
                     Title = main.T("CatalogTrustTitle"),
                     Heading = main.T("CatalogTrustHeading"),
@@ -431,6 +441,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 };
                 if (!await main.Dialogs.ConfirmTrustAsync(prompt)) return false;
                 CatalogTrust.Trust(main.LauncherSettings.TrustedCatalogMods, e);
+                if (e.Signer != null) KnownSigners.Remember(main.LauncherSettings.KnownSigners, e.Author, e.Signer.KeyId, e.Signer.SteamId);
                 main.SaveSettings();
             }
             return true;

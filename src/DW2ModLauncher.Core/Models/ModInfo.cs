@@ -78,6 +78,12 @@ namespace DW2ModLauncher.Core.Models
         public System.DateTime? GitHubPublishedUtc { get; set; }
         /// <summary>When <see cref="GitHubStatus"/> is Changed, the files that differ from the last GitHub release, each marked + (added), - (removed) or ≠ (modified).</summary>
         public List<string> GitHubChanges { get; set; } = new List<string>();
+        /// <summary>How the folder's signature checks out (see ModSigningState.Evaluate): always for the player's own mods; for a downloaded mod only when it carries a signature that is checked (null while that check is still running, and for an unsigned mod).</summary>
+        public DW2ModLauncher.Core.Services.Signing.SignatureCheck Signature { get; set; }
+        /// <summary>True when <see cref="Signature"/> was taken for a mod of the player's own, so a missing signature is theirs to fix; false for a downloaded mod, whose signature is only ever shown, never required.</summary>
+        public bool SignatureIsOwn { get; set; }
+        /// <summary>For a mod that runs no code: its kind (see NoCodeKinds: font, translation, art, data), which the list shows as "trusted automatically". Null for a mod that runs code, or when that could not be told.</summary>
+        public string NoCodeKind { get; set; }
         public List<string> IncludedTools { get; set; }
         public List<string> IncludedDocuments { get; set; }
         /// <summary>dw2modlauncher.json "minLauncherVersion", or null/empty when the mod names no floor.</summary>

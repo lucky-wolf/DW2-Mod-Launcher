@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DW2ModLauncher.Avalonia.ViewModels"
+             x:Class="DW2ModLauncher.Avalonia.Views.AuthoringSettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="26" Spacing="22" Width="830" HorizontalAlignment="Left">
+
+      <!-- For people who make mods -->
+      <StackPanel Spacing="10">
+        <Border BorderBrush="{StaticResource Dw2Steel}" BorderThickness="0,0,0,1" Padding="0,0,0,4">
+          <TextBlock Classes="subheading" Text="{Binding L[SettingsSectionAuthoring]}" />
+        </Border>
+        <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+          <!-- Author name and description file type share a line, as do Publish to and After publishing. -->
+          <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsAuthorName]}" ToolTip.Tip="{Binding L[SettingsAuthorNameTooltip]}" />
+          <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+            <TextBox Width="300" Text="{Binding AuthorName}" ToolTip.Tip="{Binding L[SettingsAuthorNameTooltip]}" />
+            <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" Text="{Binding L[SettingsDescriptionExtension]}" ToolTip.Tip="{Binding L[SettingsDescriptionExtensionTooltip]}" />
+            <ComboBox IsEditable="True" Width="130" ItemsSource="{Binding DescriptionExtensions}" Text="{Binding DescriptionExtension}" ToolTip.Tip="{Binding L[SettingsDescriptionExtensionTooltip]}" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsPublishTo]}" ToolTip.Tip="{Binding L[SettingsPublishToTooltip]}" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+            <CheckBox Width="300" IsChecked="{Binding PublishToGitHub}" Content="{Binding L[SettingsPublishToGitHub]}" ToolTip.Tip="{Binding L[SettingsPublishToTooltip]}" />
+            <TextBlock IsVisible="{Binding SteamEnabled}" Margin="14,0,0,0" VerticalAlignment="Center" Text="{Binding L[SettingsOpenSteamPage]}" ToolTip.Tip="{Binding L[SettingsOpenSteamPageTooltip]}" />
+            <ComboBox IsVisible="{Binding SteamEnabled}" Width="200" ItemsSource="{Binding OpenSteamPageChoices}" SelectedIndex="{Binding OpenSteamPageIndex}" ToolTip.Tip="{Binding L[SettingsOpenSteamPageTooltip]}" />
+          </StackPanel>
+          <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsSteamLinks]}" ToolTip.Tip="{Binding L[SettingsSteamLinksTooltip]}" IsVisible="{Binding SteamEnabled}" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="24" IsVisible="{Binding SteamEnabled}">
+            <CheckBox IsChecked="{Binding LinkOptionalMods}" Content="{Binding L[SettingsLinkOptionalMods]}" ToolTip.Tip="{Binding L[SettingsLinkOptionalModsTooltip]}" />
+            <CheckBox IsChecked="{Binding TrimSteamLinks}" Content="{Binding L[SettingsTrimSteamLinks]}" ToolTip.Tip="{Binding L[SettingsTrimSteamLinksTooltip]}" />
+            <CheckBox IsChecked="{Binding AutoUpdateDescription}" Content="{Binding L[SettingsAutoUpdateDescription]}" ToolTip.Tip="{Binding L[SettingsAutoUpdateDescriptionTooltip]}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+
+      <!-- Signing what you publish (optional) -->
+      <StackPanel Spacing="10">
+        <Border BorderBrush="{StaticResource Dw2Steel}" BorderThickness="0,0,0,1" Padding="0,0,0,4">
+          <TextBlock Classes="subheading" Text="{Binding L[SettingsSectionSigning]}" />
+        </Border>
+        <CheckBox IsChecked="{Binding SignMods}" Content="{Binding L[SettingsSignMods]}" ToolTip.Tip="{Binding L[SettingsSignModsTooltip]}" />
+        <TextBlock Text="{Binding KeyStatus}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="{Binding L[SigningCreate]}" Command="{Binding CreateKeyCommand}" ToolTip.Tip="{Binding L[SigningCreateTooltip]}" MinWidth="125" />
+          <Button Content="{Binding L[SigningExport]}" Command="{Binding ExportKeyCommand}" ToolTip.Tip="{Binding L[SigningExportTooltip]}" MinWidth="125" />
+          <Button Content="{Binding L[SigningImport]}" Command="{Binding ImportKeyCommand}" ToolTip.Tip="{Binding L[SigningImportTooltip]}" MinWidth="125" />
+          <Button Content="{Binding L[SigningCopyFingerprint]}" Command="{Binding CopyFingerprintCommand}" ToolTip.Tip="{Binding L[SigningCopyFingerprintTooltip]}" MinWidth="125" />
+          <Button IsVisible="{Binding SteamEnabled}" Content="{Binding L[SigningLinkSteam]}" Command="{Binding LinkSteamCommand}" ToolTip.Tip="{Binding L[SigningLinkSteamTooltip]}" MinWidth="125" />
+        </StackPanel>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding L[SettingsSigningNote]}" />
+      </StackPanel>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

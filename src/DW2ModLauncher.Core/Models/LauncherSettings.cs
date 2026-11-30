@@ -90,6 +90,10 @@ namespace DW2ModLauncher.Core.Models
         public bool CatalogAutoUpdate { get; set; } = true;
         /// <summary>Catalog code mods the player agreed to trust (CatalogTrust): each a mod uid with the author and source the player was shown. Never filled by anything but the player's own Yes.</summary>
         public List<Services.Catalog.TrustedCatalogMod> TrustedCatalogMods { get; set; } = new List<Services.Catalog.TrustedCatalogMod>();
+        /// <summary>Sign mods this author publishes (docs/plans/mod-signing.md). Off by default: signing is opt-in, and needs the author key made or imported in Settings.</summary>
+        public bool SignMods { get; set; }
+        /// <summary>The key first seen under each author name the player trusted a signed mod from (KnownSigners).</summary>
+        public List<Services.Signing.KnownSigner> KnownSigners { get; set; } = new List<Services.Signing.KnownSigner>();
         /// <summary>The Workshop mods with code that were already installed when trust began were marked trusted (once; CatalogTrust). Later ones are asked about when enabled.</summary>
         public bool SteamTrustGrandfathered { get; set; }
         /// <summary>The address of the catalog's index.json (a fork or a test catalog). Null or empty: the built-in <see cref="Services.Catalog.CatalogClient.DefaultUrl"/>.</summary>

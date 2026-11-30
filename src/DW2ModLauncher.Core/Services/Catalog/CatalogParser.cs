@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -34,6 +35,16 @@ namespace DW2ModLauncher.Core.Services.Catalog
                 if (schema != SupportedSchema) throw new FormatException("The catalog uses schema " + schema + "; this launcher reads schema " + SupportedSchema + ". Update the launcher.");
 
                 CatalogIndex index = new CatalogIndex { GeneratedUtc = RequiredDate(root, "generated", "the catalog") };
+                if (root.TryGetProperty("keySuccessors", out JsonElement successors) && successors.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (JsonProperty move in successors.EnumerateObject())
+                    {
+                        string to = move.Value.ValueKind == JsonValueKind.String ? move.Value.GetString() : null;
+                        if (!Regex.IsMatch(move.Name, "^[0-9a-f]{32}$") || to == null || !Regex.IsMatch(to, "^[0-9a-f]{32}$"))
+                            throw new FormatException("The catalog's keySuccessors has an entry that is not two key ids (" + move.Name + ").");
+                        index.KeySuccessors[move.Name] = to;
+                    }
+                }
                 if (!root.TryGetProperty("mods", out JsonElement mods) || mods.ValueKind != JsonValueKind.Array)
                     throw new FormatException("The catalog has no \"mods\" list.");
                 HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -115,7 +126,42 @@ namespace DW2ModLauncher.Core.Services.Catalog
                     });
                 }
             }
+            if (item.TryGetProperty("signedBy", out JsonElement signedBy) && signedBy.ValueKind != JsonValueKind.Null) entry.Signer = ParseSigner(signedBy, where);
             return entry;
+        }
+
+        /// <summary>An entry's "signedBy": the algorithm (only the one this launcher accepts), the key id and the public key it must be the id of.</summary>
+        private static CatalogSigner ParseSigner(JsonElement element, string where)
+        {
+            if (element.ValueKind != JsonValueKind.Object) throw new FormatException(Capital(where) + " has a \"signedBy\" that is not an object.");
+            CatalogSigner signer = new CatalogSigner
+            {
+                Alg = RequiredString(element, "alg", where + " signedBy"),
+                KeyId = RequiredString(element, "keyId", where + " signedBy").ToLowerInvariant(),
+                PublicKey = RequiredString(element, "publicKey", where + " signedBy")
+            };
+            signer.SteamId = OptionalString(element, "steamId", where + " signedBy");
+            if (signer.SteamId != null && !Signing.AuthorKey.IsSteamId(signer.SteamId))
+                throw new FormatException(Capital(where) + " has a signedBy steamId that is not a Steam account id.");
+            if (element.TryGetProperty("successions", out JsonElement handovers) && handovers.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in handovers.EnumerateArray())
+                {
+                    Signing.KeySuccession handover;
+                    try { handover = Signing.KeySuccession.FromJson(item); }
+                    catch (InvalidDataException error) { throw new FormatException(Capital(where) + " has a bad key succession: " + error.Message); }
+                    // A statement that does not verify proves nothing: it is left out (and logged), not a reason to refuse the whole catalog.
+                    if (handover.Verifies(out string problem)) signer.Successions.Add(handover);
+                    else Diagnostics.Logger.Log("Catalog", Capital(where) + ": a key succession was ignored, " + problem + ".");
+                }
+            }
+            if (!Signing.SigningAlgorithms.IsAllowed(signer.Alg))
+                throw new FormatException(Capital(where) + " is signed with the algorithm \"" + signer.Alg + "\", which this launcher does not accept (only " + Signing.SigningAlgorithms.Es256 + "). Update the launcher.");
+            string computed;
+            try { computed = Signing.AuthorKey.KeyIdOf(signer.PublicKey); }
+            catch (FormatException) { throw new FormatException(Capital(where) + " has a signedBy public key that is not valid base64."); }
+            if (computed != signer.KeyId) throw new FormatException(Capital(where) + " has a signedBy key id (" + signer.KeyId + ") that is not the id of its public key (" + computed + ").");
+            return signer;
         }
 
         private static string Capital(string text) { return char.ToUpperInvariant(text[0]) + text.Substring(1); }

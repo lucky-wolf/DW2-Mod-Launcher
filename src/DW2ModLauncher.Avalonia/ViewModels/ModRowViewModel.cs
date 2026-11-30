@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Avalonia.Media.Imaging;
 using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services;
+using DW2ModLauncher.Core.Services.Signing;
 
 namespace DW2ModLauncher.Avalonia.ViewModels
 {
@@ -94,6 +95,55 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
         public System.Func<string, string> Strings { get; set; }
 
+        /// <summary>Whether the player trusts a mod (the mod, and the key its files verify against, or null): the launcher's own trust test, read live.</summary>
+        public System.Func<ModInfo, string, bool> TrustCheck { get; set; }
+        /// <summary>The player trusted this mod. A record tied to a signing key holds only while the mod's files verify against that key (so a mod whose check is still running shows no mark yet).</summary>
+        public bool IsTrusted { get { return TrustCheck != null && TrustCheck(Mod, SignedGreen ? Sig.KeyId : null); } }
+        /// <summary>The gold shield: you trusted this mod, and it runs code (a mod with no code shows the other mark instead).</summary>
+        public bool ShowTrusted { get { return !IsNoCode && IsTrusted; } }
+        public string TrustedTip { get { return Strings == null || !ShowTrusted ? null : Strings("TrustedMarkTip"); } }
+
+        /// <summary>The light-green shield outline with a check: the mod runs no code of its own, so there is nothing to trust and it is trusted automatically.</summary>
+        public bool IsNoCode { get { return Mod.NoCodeKind != null; } }
+        public string NoCodeTip
+        {
+            get
+            {
+                if (Strings == null) return null;
+                switch (Mod.NoCodeKind)
+                {
+                    case NoCodeKinds.Font: return Strings("NoCodeTipFont");
+                    case NoCodeKinds.Translation: return Strings("NoCodeTipTranslation");
+                    case NoCodeKinds.Art: return Strings("NoCodeTipArt");
+                    case NoCodeKinds.Data: return Strings("NoCodeTipData");
+                    default: return null;
+                }
+            }
+        }
+
+        private SignatureCheck Sig { get { return Mod.Signature; } }
+        /// <summary>The signed mark beside the name, for the player's own mods only: green when the signature is valid and the files are as signed.</summary>
+        public bool SignedGood { get { return ModSigningState.IsGood(Sig); } }
+        /// <summary>
+        /// The mark is green for a signature that holds, and also for one of your own mods edited since it was signed: that is the same signed version, modified, and the
+        /// modified marks beside it say so; the next publish signs the new files. (A downloaded mod whose files differ from its signature is not shown that way.)
+        /// </summary>
+        public bool SignedGreen { get { return SignedGood || (Mod.SignatureIsOwn && Sig != null && Sig.Status == SignatureStatus.Altered); } }
+        /// <summary>Red: a signature is there but is not usable (it does not verify), or a downloaded mod's files differ from what was signed. A mod with no signature shows no mark at all.</summary>
+        public bool SignedBad { get { return Sig != null && !SignedGreen && Sig.Status != SignatureStatus.Unsigned; } }
+        public string SignedTip
+        {
+            get
+            {
+                if (Strings == null || Sig == null) return null;
+                bool own = Mod.SignatureIsOwn;
+                if (SignedGood) return NamedText.Fill(Strings(own ? "SignedTipGood" : "SignedTipGoodOther"), ("Author", Sig.Author), ("Version", Sig.ModVersion), ("Date", Sig.SignedUtc));
+                if (Sig.Status == SignatureStatus.Altered) return NamedText.Fill(Strings(own ? "SignedTipAltered" : "SignedTipAlteredOther"), ("Count", Sig.Problems.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                if (Sig.Status == SignatureStatus.Invalid) return NamedText.Fill(Strings(own ? "SignedTipInvalid" : "SignedTipInvalidOther"), ("Problem", string.Join(" ", Sig.Problems)));
+                return null;
+            }
+        }
+
         /// <summary>The visibility icon beside the source, once looked up (see MainViewModel.StartVisibilityLookup).</summary>
         public bool IsVisPublic { get { return Mod.Visibility == DW2ModLauncher.Core.Services.Publishing.ModVisibility.Public; } }
         public bool IsVisPrivate { get { return Mod.Visibility == DW2ModLauncher.Core.Services.Publishing.ModVisibility.Private; } }
@@ -129,6 +179,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Raise(nameof(GitHubDotCurrent));
             Raise(nameof(GitHubDotUnknown));
             Raise(nameof(GitHubDotTip));
+            Raise(nameof(SignedGood));
+            Raise(nameof(SignedGreen));
+            Raise(nameof(SignedBad));
+            Raise(nameof(SignedTip));
+            Raise(nameof(IsTrusted));
+            Raise(nameof(ShowTrusted));
+            Raise(nameof(TrustedTip));
+            Raise(nameof(IsNoCode));
+            Raise(nameof(NoCodeTip));
         }
 
         /// <summary>Re-reads fields the Workshop check or a language change can alter on the underlying mod.</summary>

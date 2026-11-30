@@ -30,10 +30,17 @@ namespace DW2ModLauncher.Core.Services.Publishing
             PublishChannels result = PublishChannels.None;
             if (mod == null || mod.IsWorkshop) return result;
             bool publishedOnSteam = ModDetails.WorkshopId(mod) != null;
-            if (steam && publishedOnSteam && (mod.PublishStatus == PublishStatus.Changed || (pendingEdits && mod.PublishStatus == PublishStatus.Current))) result |= PublishChannels.Steam;
-            if (github && (mod.GitHubStatus == PublishStatus.Changed || mod.GitHubStatus == PublishStatus.Unknown
+            if (steam && publishedOnSteam && (HasFilesToMark(mod.PublishStatus, mod.UnpublishedChanges) || (pendingEdits && mod.PublishStatus == PublishStatus.Current))) result |= PublishChannels.Steam;
+            if (github && (HasFilesToMark(mod.GitHubStatus, mod.GitHubChanges) || mod.GitHubStatus == PublishStatus.Unknown
                 || (pendingEdits && mod.GitHubStatus == PublishStatus.Current))) result |= PublishChannels.GitHub;
             return result;
+        }
+
+        /// <summary>Changed, and by something marking can clear. A mod that counts as modified only because it carries no signature yet (see ModSigningState) has nothing to mark: recording the folder would leave it as it was, and only a publish signs it.</summary>
+        private static bool HasFilesToMark(PublishStatus status, IReadOnlyCollection<string> changes)
+        {
+            if (status != PublishStatus.Changed) return false;
+            return changes.Count == 0 || changes.Any(c => !string.Equals(c.Length > 2 ? c.Substring(2) : c, Signing.ModSignature.FileName, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>How many files differ from the records of <paramref name="channels"/> (a file changed for both counts once).</summary>
