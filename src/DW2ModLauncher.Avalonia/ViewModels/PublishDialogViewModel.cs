@@ -1137,7 +1137,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 ModPublishRequest request = new ModPublishRequest
                 {
                     // the placeholders ({version}, {date}) are filled in on the way to Steam, as in a full publish
-                    Description = DescriptionTokens.Expand(description, (version ?? "").Trim(), DateTime.Now, LatestChangesForDescription()),
+                    Description = DescriptionTokens.Expand(description, (version ?? "").Trim(), DateTime.Now, LatestChangesForDescription(), DescriptionTokens.StoredAuthorKeyFingerprint),
                     DescriptionOnly = true,
                     ExistingWorkshopId = long.Parse(workshopId)
                 };

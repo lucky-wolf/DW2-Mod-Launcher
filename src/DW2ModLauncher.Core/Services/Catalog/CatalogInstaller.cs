@@ -101,7 +101,11 @@ namespace DW2ModLauncher.Core.Services.Catalog
             try
             {
                 Extract(zip, stageDir);
-                if (entry != null) VerifyIdentity(entry, stageDir);
+                if (entry != null)
+                {
+                    VerifyIdentity(entry, stageDir);
+                    VerifySignature(entry, stageDir);
+                }
                 // Copy the whole mod beside the target first (same volume, so the last step is a rename); nothing the game or launcher reads changes yet.
                 work = Path.Combine(modsRoot, WorkPrefix + "install-" + Guid.NewGuid().ToString("N"));
                 CopyTree(stageDir, work);
@@ -149,6 +153,36 @@ namespace DW2ModLauncher.Core.Services.Catalog
                 throw new CatalogInstallException("The download is not the mod the catalog lists: it names the identity " + uid.Trim() + " but the catalog says " + entry.Uid + ". Nothing was installed.");
             if (!string.IsNullOrWhiteSpace(author) && !string.Equals(author.Trim(), entry.Author?.Trim(), StringComparison.OrdinalIgnoreCase))
                 throw new CatalogInstallException("The download is not the mod the catalog lists: it names the author \"" + author.Trim() + "\" but the catalog says \"" + entry.Author + "\". Nothing was installed.");
+        }
+
+        /// <summary>
+        /// Checks the unpacked mod's signature against what the catalog listed (docs/plans/mod-signing.md). A release the catalog lists as signed must carry a
+        /// valid signature by exactly that key, for this uid, author and version. One the catalog lists as unsigned may carry none; but a signature that is
+        /// there must be good, since a broken one means the files are not what their author published. Throws <see cref="CatalogInstallException"/>.
+        /// </summary>
+        public static void VerifySignature(CatalogEntry entry, string folder)
+        {
+            Signing.SignatureCheck check = Signing.ModSignature.Verify(folder);
+            string Why() { return string.Join("; ", check.Problems.Take(5)) + (check.Problems.Count > 5 ? "; ..." : ""); }
+            if (entry.Signer == null)
+            {
+                if (check.Status == Signing.SignatureStatus.Altered) throw new CatalogInstallException("The download carries a signature, but its files were changed after signing (" + Why() + "). Nothing was installed.");
+                if (check.Status == Signing.SignatureStatus.Invalid) throw new CatalogInstallException("The download carries a signature that is not valid (" + Why() + "). Nothing was installed.");
+                return;
+            }
+            string listed = "The catalog lists this release as signed by key " + Signing.AuthorKey.Fingerprint(entry.Signer.KeyId) + ", but ";
+            if (check.Status == Signing.SignatureStatus.Unsigned) throw new CatalogInstallException(listed + "the download carries no signature. Nothing was installed.");
+            if (check.Status == Signing.SignatureStatus.Invalid) throw new CatalogInstallException(listed + "its signature is not valid (" + Why() + "). Nothing was installed.");
+            if (check.Status == Signing.SignatureStatus.Altered) throw new CatalogInstallException(listed + "its files were changed after signing (" + Why() + "). Nothing was installed.");
+            if (!string.Equals(check.KeyId, entry.Signer.KeyId, StringComparison.OrdinalIgnoreCase))
+                throw new CatalogInstallException(listed + "the download is signed by key " + Signing.AuthorKey.Fingerprint(check.KeyId) + ". Nothing was installed.");
+            if (!ModUid.Same(check.Uid, entry.Uid)) throw new CatalogInstallException(listed + "the signature is for another mod (" + check.Uid + "). Nothing was installed.");
+            if (!string.Equals(check.Author, entry.Author?.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new CatalogInstallException(listed + "the signature names the author \"" + check.Author + "\" and the catalog \"" + entry.Author + "\". Nothing was installed.");
+            if (!string.Equals(check.SteamId, entry.Signer.SteamId, StringComparison.Ordinal))
+                throw new CatalogInstallException(listed + "the signature names the Steam account " + (check.SteamId ?? "(none)") + " and the catalog " + (entry.Signer.SteamId ?? "(none)") + ". Nothing was installed.");
+            if (!string.Equals(check.ModVersion, entry.Version?.Trim(), StringComparison.Ordinal))
+                throw new CatalogInstallException(listed + "the signature is for version " + check.ModVersion + " and the catalog lists " + entry.Version + ". Nothing was installed.");
         }
 
         /// <summary>Unpacks the mod's files into <paramref name="destination"/> (without any wrapping folder), refusing anything that would land outside it.</summary>

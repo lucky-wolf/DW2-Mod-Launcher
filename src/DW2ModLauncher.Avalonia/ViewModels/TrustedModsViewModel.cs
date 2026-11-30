@@ -6,6 +6,7 @@ using Avalonia.Media.Imaging;
 using DW2ModLauncher.Core.Diagnostics;
 using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services.Catalog;
+using DW2ModLauncher.Core.Services.Signing;
 
 namespace DW2ModLauncher.Avalonia.ViewModels
 {
@@ -36,17 +37,54 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsTrusted { get { return isTrusted; } set { Set(ref isTrusted, value); } }
     }
 
+    /// <summary>One line of the Known authors tab: an author name, the key it is remembered with, and whether it is still ticked.</summary>
+    public class KnownAuthorRowViewModel : ViewModelBase
+    {
+        private bool isKnown = true;
+
+        public KnownAuthorRowViewModel(KnownSigner record, string key, string detail)
+        {
+            Record = record;
+            Author = record.Author;
+            Key = key;
+            Detail = detail;
+        }
+
+        public KnownSigner Record { get; }
+        public string Author { get; }
+        /// <summary>The key's fingerprint, in groups of four.</summary>
+        public string Key { get; }
+        public string Detail { get; }
+        public bool IsKnown { get { return isKnown; } set { Set(ref isKnown, value); } }
+    }
+
     /// <summary>The mods the player trusts, each with a tick to take trust away. Nothing is deleted or uninstalled; an untrusted mod is simply asked about again.</summary>
     public class TrustedModsViewModel : ViewModelBase
     {
         private readonly List<TrustedModRowViewModel> all = new List<TrustedModRowViewModel>();
+        private readonly List<KnownAuthorRowViewModel> authors = new List<KnownAuthorRowViewModel>();
         private readonly string nameLabel;
         private readonly string authorLabel;
         private bool byAuthor;
         private bool descending;
 
-        public TrustedModsViewModel(IEnumerable<TrustedCatalogMod> trusted, IEnumerable<ModInfo> installed, Func<string, (string Name, object Value)[], string> text)
+        public TrustedModsViewModel(IEnumerable<TrustedCatalogMod> trusted, IEnumerable<ModInfo> installed, IEnumerable<KnownSigner> knownAuthors, Func<string, (string Name, object Value)[], string> text, bool startTicked = true, bool showAuthors = true)
         {
+            ShowAuthorsTab = showAuthors;
+            ModsTabHeader = text("TrustedModsTabMods", new (string, object)[0]);
+            AuthorsTabHeader = text("TrustedModsTabAuthors", new (string, object)[0]);
+            AuthorsNote = text("KnownAuthorsNote", new (string, object)[0]);
+            AuthorsEmpty = text("KnownAuthorsNone", new (string, object)[0]);
+            AuthorColumnHeader = authorLabelFor(text);
+            KeyColumnHeader = text("KnownAuthorsColumnKey", new (string, object)[0]);
+            List<TrustedCatalogMod> records = trusted.ToList();
+            foreach (KnownSigner signer in knownAuthors.OrderBy(k => k.Author, StringComparer.CurrentCultureIgnoreCase).ThenBy(k => k.KeyId, StringComparer.Ordinal))
+            {
+                int count = records.Count(t => string.Equals(t.KeyId, signer.KeyId, StringComparison.OrdinalIgnoreCase));
+                authors.Add(new KnownAuthorRowViewModel(signer, AuthorKey.Fingerprint(signer.KeyId),
+                    string.IsNullOrEmpty(signer.SteamId) ? text("KnownAuthorDetail", new (string, object)[] { ("Count", count) }) : text("KnownAuthorDetailSteam", new (string, object)[] { ("Count", count), ("SteamId", signer.SteamId) })));
+            }
+            trusted = records;
             nameLabel = text("TrustedModsColumnName", new (string, object)[0]);
             authorLabel = text("TrustedModsColumnAuthor", new (string, object)[0]);
             List<ModInfo> mods = installed.ToList();
@@ -55,15 +93,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 bool steam = record.Source == CatalogTrust.SteamSource;
                 ModInfo mod = steam
                     ? mods.FirstOrDefault(m => m.IsWorkshop && string.Equals(m.ActiveToken, record.Uid, StringComparison.OrdinalIgnoreCase))
-                    : mods.FirstOrDefault(m => !m.IsWorkshop && string.Equals(m.Uid, record.Uid, StringComparison.OrdinalIgnoreCase));
+                    : mods.FirstOrDefault(m => !m.IsWorkshop && (string.Equals(m.Uid, record.Uid, StringComparison.OrdinalIgnoreCase) || string.Equals(m.ActiveToken, record.Uid, StringComparison.OrdinalIgnoreCase)));
                 string name = mod != null ? (mod.DisplayName ?? mod.Id) : text("TrustedModNotInstalled", new (string, object)[] { ("Id", record.Uid) });
                 // The author the player was shown when they trusted it; for a Steam mod that had none, what the installed mod says now.
                 string author = !string.IsNullOrWhiteSpace(record.Author) ? record.Author : mod?.Author;
                 author = string.IsNullOrWhiteSpace(author) ? "" : author.Trim();
                 string detail = steam
                     ? text("TrustedModDetailSteam", new (string, object)[] { ("Item", record.Uid.Substring(record.Uid.IndexOf('/') + 1)) })
-                    : text("TrustedModDetailCatalog", new (string, object)[] { ("Source", record.Source) });
-                all.Add(new TrustedModRowViewModel(record, name, author, author.Length == 0 ? text("TrustedModAuthorUnknown", new (string, object)[0]) : author, detail, LoadIcon(mod)));
+                    : record.Source == CatalogTrust.LocalSource ? text("TrustedModDetailLocal", new (string, object)[0]) : text("TrustedModDetailCatalog", new (string, object)[] { ("Source", record.Source) });
+                all.Add(new TrustedModRowViewModel(record, name, author, author.Length == 0 ? text("TrustedModAuthorUnknown", new (string, object)[0]) : author, detail, LoadIcon(mod)) { IsTrusted = startTicked });
             }
             Sort();
         }
@@ -82,6 +120,26 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>The mods in the current order: by name unless the player clicked the Author heading.</summary>
         public ObservableCollection<TrustedModRowViewModel> Rows { get; } = new ObservableCollection<TrustedModRowViewModel>();
         public bool IsEmpty { get { return all.Count == 0; } }
+
+        /// <summary>False when the window is only picking mods to trust (the first-run question): there are no remembered authors to show.</summary>
+        public bool ShowAuthorsTab { get; }
+        public string ModsTabHeader { get; }
+        public string AuthorsTabHeader { get; }
+        public string AuthorsNote { get; }
+        public string AuthorsEmpty { get; }
+        public string AuthorColumnHeader { get; }
+        public string KeyColumnHeader { get; }
+        /// <summary>The remembered author keys, by author name.</summary>
+        public List<KnownAuthorRowViewModel> Authors { get { return authors; } }
+        public bool NoAuthors { get { return authors.Count == 0; } }
+
+        private static string authorLabelFor(Func<string, (string Name, object Value)[], string> text) { return text("TrustedModsColumnAuthor", new (string, object)[0]); }
+
+        /// <summary>The remembered author keys the player unticked.</summary>
+        public List<KnownSigner> ForgottenAuthors()
+        {
+            return authors.Where(r => !r.IsKnown).Select(r => r.Record).ToList();
+        }
 
         public RelayCommand SortByNameCommand { get { return sortByName ?? (sortByName = new RelayCommand(() => SortBy(false))); } }
         public RelayCommand SortByAuthorCommand { get { return sortByAuthor ?? (sortByAuthor = new RelayCommand(() => SortBy(true))); } }
@@ -115,6 +173,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             List<TrustedModRowViewModel> list = ordered.ToList();
             Rows.Clear();
             foreach (TrustedModRowViewModel row in list) Rows.Add(row);
+        }
+
+        /// <summary>The records the player left ticked (for the first-run pick, which starts with none).</summary>
+        public List<TrustedCatalogMod> Ticked()
+        {
+            return all.Where(r => r.IsTrusted).Select(r => r.Record).ToList();
         }
 
         /// <summary>The records the player unticked.</summary>

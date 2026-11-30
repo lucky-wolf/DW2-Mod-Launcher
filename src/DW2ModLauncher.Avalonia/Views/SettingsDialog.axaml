@@ -7,7 +7,9 @@
         Title="{Binding L[Settings]}" SizeToContent="WidthAndHeight" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Grid RowDefinitions="*,Auto">
-    <views:SettingsView Grid.Row="0" />
+    <!-- One of the two pages is shown, chosen by the constructor; the other stays collapsed so the window sizes to the page in use. -->
+    <views:SettingsView Grid.Row="0" Name="GeneralPage" />
+    <views:AuthoringSettingsView Grid.Row="0" Name="AuthoringPage" IsVisible="False" />
     <Border Grid.Row="1" Background="{StaticResource Dw2Void}" Padding="16,12">
       <Grid ColumnDefinitions="*,Auto,Auto">
         <Button Grid.Column="1" Name="OkButton" IsDefault="True" Content="{Binding L[OK]}" MinWidth="125" Margin="0,0,12,0" />

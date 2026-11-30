@@ -43,7 +43,7 @@ namespace DW2ModLauncher.Avalonia.Views
 
         private static readonly Dictionary<string, double> FixedWidths = new Dictionary<string, double>
         {
-            [ModListColumns.State] = 90,
+            [ModListColumns.State] = 154,
             [ModListColumns.Source] = 150,
             [ModListColumns.Author] = 110,
         };

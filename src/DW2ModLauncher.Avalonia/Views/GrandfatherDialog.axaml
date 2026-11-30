@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DW2ModLauncher.Avalonia.Views.GrandfatherDialog"
+        SizeToContent="Height" Width="700" MaxHeight="720"
+        WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Grid.Row="0" Background="#7A2B12" Padding="20,14">
+      <TextBlock Name="HeadingText" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" Foreground="White" />
+    </Border>
+
+    <ScrollViewer Grid.Row="1" MaxHeight="480">
+      <StackPanel Margin="20,18,20,0" Spacing="14">
+        <TextBlock Name="WarningText" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <TextBlock Name="ExplainText" TextWrapping="Wrap" />
+        <TextBlock Name="CountText" FontWeight="Bold" Foreground="{StaticResource Dw2Gold}" />
+        <Border Background="{StaticResource Dw2Deep}" Padding="12,8">
+          <TextBlock Name="ModsText" TextWrapping="Wrap" />
+        </Border>
+        <TextBlock Name="QuestionText" TextWrapping="Wrap" FontSize="16" FontWeight="Bold" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <StackPanel Grid.Row="2" Margin="20,16,20,18" Spacing="14">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Name="YesButton" MinWidth="150" />
+        <Button Name="NoButton" MinWidth="150" IsDefault="True" IsCancel="True" />
+      </StackPanel>
+      <TextBlock Name="FootnoteText" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" />
+    </StackPanel>
+  </Grid>
+</Window>

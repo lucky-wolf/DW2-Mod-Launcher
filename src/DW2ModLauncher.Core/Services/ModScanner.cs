@@ -176,6 +176,11 @@ namespace DW2ModLauncher.Core.Services
             // PHASE-OUT: the old whole-mod "Compatible with" (hooksCoordinatedWith) goes about three releases after hook claims ship; checklist in docs/plans/hook-compatibility-claims.md.
             m.HooksCoordinatedWith = launcherMeta?.hooksCoordinatedWith ?? new List<string>();
             m.Tags = Catalog.CatalogTags.Normalize(launcherMeta?.tags);
+            try { m.NoCodeKind = NoCodeKinds.Of(m.ContentRoot ?? m.Folder, launcherMeta, launcherJsonError != null); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.LogException("Look for code in " + m.Folder, ex);
+            }
             return m;
         }
 

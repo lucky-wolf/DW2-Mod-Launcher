@@ -5,42 +5,83 @@
         x:DataType="vm:TrustedModsViewModel"
         Width="720" Height="540" MinWidth="520" MinHeight="300"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="8">
-    <TextBlock Name="NoteText" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,4" />
-    <!-- Column headings in the main list's style: plain gold labels on a steel bar. The widths match the rows below (tick 28, picture 72, author 190). Clicking Name or Author sorts by it, again reverses. -->
-    <Border Grid.Row="1" Background="{StaticResource Dw2Steel}">
-      <Grid ColumnDefinitions="28,72,*,190" ColumnSpacing="12" Margin="12,0,26,0">
-        <Button Grid.Column="2" Classes="header" HorizontalContentAlignment="Left" Padding="0,6" Content="{Binding NameHeader}" Command="{Binding SortByNameCommand}" />
-        <Button Grid.Column="3" Classes="header" HorizontalContentAlignment="Left" Padding="0,6" Content="{Binding AuthorHeader}" Command="{Binding SortByAuthorCommand}" />
-      </Grid>
-    </Border>
-    <Panel Grid.Row="2">
-      <ListBox ItemsSource="{Binding Rows}" Background="{StaticResource Dw2Deep}">
-        <ListBox.Styles>
-          <Style Selector="ListBoxItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="12,2" />
-          </Style>
-        </ListBox.Styles>
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:TrustedModRowViewModel">
-            <Grid ColumnDefinitions="28,72,*,190" ColumnSpacing="12" Margin="0,4,14,4">
-              <CheckBox Grid.Column="0" IsChecked="{Binding IsTrusted}" MinWidth="0" Width="28" VerticalAlignment="Center" />
-              <Border Grid.Column="1" Width="72" Height="48" Background="{StaticResource Dw2Void}">
-                <Image Source="{Binding Icon}" Stretch="Uniform" />
-              </Border>
-              <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Name}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
-              </StackPanel>
-              <TextBlock Grid.Column="3" Text="{Binding Author}" Foreground="{StaticResource Dw2Gold}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+  <Grid RowDefinitions="*,Auto" Margin="20" RowSpacing="8">
+    <TabControl Grid.Row="0">
+      <TabItem Header="{Binding ModsTabHeader}">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="0,8,0,0">
+          <TextBlock Name="NoteText" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <!-- Column headings in the main list's style: plain gold labels on a steel bar. The widths match the rows below (tick 28, picture 72, author 190). Clicking Name or Author sorts by it, again reverses. -->
+          <Border Grid.Row="1" Background="{StaticResource Dw2Steel}">
+            <Grid ColumnDefinitions="28,72,*,190" ColumnSpacing="12" Margin="12,0,26,0">
+              <Button Grid.Column="2" Classes="header" HorizontalContentAlignment="Left" Padding="0,6" Content="{Binding NameHeader}" Command="{Binding SortByNameCommand}" />
+              <Button Grid.Column="3" Classes="header" HorizontalContentAlignment="Left" Padding="0,6" Content="{Binding AuthorHeader}" Command="{Binding SortByAuthorCommand}" />
             </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <TextBlock Name="EmptyText" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
-    </Panel>
-    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,4,0,0">
+          </Border>
+          <Panel Grid.Row="2">
+            <ListBox ItemsSource="{Binding Rows}" Background="{StaticResource Dw2Deep}">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                  <Setter Property="Padding" Value="12,2" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TrustedModRowViewModel">
+                  <Grid ColumnDefinitions="28,72,*,190" ColumnSpacing="12" Margin="0,4,14,4">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding IsTrusted}" MinWidth="0" Width="28" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Width="72" Height="48" Background="{StaticResource Dw2Void}">
+                      <Image Source="{Binding Icon}" Stretch="Uniform" />
+                    </Border>
+                    <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="{Binding Author}" Foreground="{StaticResource Dw2Gold}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="EmptyText" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+          </Panel>
+        </Grid>
+      </TabItem>
+      <!-- What the launcher remembers about which key an author name belongs to (trust on first use): tick = remembered, untick and OK = forgotten. -->
+      <TabItem Header="{Binding AuthorsTabHeader}" IsVisible="{Binding ShowAuthorsTab}">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="0,8,0,0">
+          <TextBlock Grid.Row="0" Text="{Binding AuthorsNote}" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <Border Grid.Row="1" Background="{StaticResource Dw2Steel}">
+            <Grid ColumnDefinitions="28,200,*" ColumnSpacing="12" Margin="12,0,26,0">
+              <TextBlock Grid.Column="1" Classes="subheading" Padding="0,6" Text="{Binding AuthorColumnHeader}" />
+              <TextBlock Grid.Column="2" Classes="subheading" Padding="0,6" Text="{Binding KeyColumnHeader}" />
+            </Grid>
+          </Border>
+          <Panel Grid.Row="2">
+            <ListBox ItemsSource="{Binding Authors}" Background="{StaticResource Dw2Deep}">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                  <Setter Property="Padding" Value="12,2" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:KnownAuthorRowViewModel">
+                  <Grid ColumnDefinitions="28,200,*" ColumnSpacing="12" Margin="0,4,14,4">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding IsKnown}" MinWidth="0" Width="28" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Author}" FontWeight="Bold" Foreground="{StaticResource Dw2Gold}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Key}" FontFamily="Consolas,Menlo,monospace" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock IsVisible="{Binding NoAuthors}" Text="{Binding AuthorsEmpty}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+          </Panel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,4,0,0">
       <Button Name="OkButton" MinWidth="100" IsDefault="True" />
       <Button Name="CancelButton" MinWidth="100" IsCancel="True" />
     </StackPanel>

@@ -1,7 +1,15 @@
 ## Unreleased
-- Catalog code mods ask whether you trust the author first
-- Steam Workshop code mods ask for your trust when you enable them
-- A Trusted mods window lists them and lets you untrust any
+
+## 1.1.0 (2026-11-30)
+- Code mods ask whether you trust the author before they install or run
+- A Trusted mods window lists trusted mods and author keys to forget
+- Authors can sign mods with a key they export, link to Steam and hand over
+- Mods show who signed them, and a changed key is flagged
+- Your own mods show a signed mark; unsigned ones count as modified
+- Mod authoring settings have their own button beside Settings
+- A description can show your signing key with {authorkey}
+- Mod author commands are back in the main right-click menu
+- Mods that run no code show a light-green shield, trusted automatically
 
 ## 1.0.56 (2026-11-28)
 - A patch for a missing entity or list item can count as error, warning or info

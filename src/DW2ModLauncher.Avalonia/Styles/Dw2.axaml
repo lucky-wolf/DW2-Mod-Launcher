@@ -13,6 +13,7 @@
   <Color x:Key="Dw2MutedColor">#8BA0B1</Color>
   <Color x:Key="Dw2GreenColor">#6BD797</Color>
   <Color x:Key="Dw2RedColor">#EB6767</Color>
+  <Color x:Key="Dw2GreenLightColor">#A8E6BE</Color>
 
   <SolidColorBrush x:Key="Dw2Void" Color="{StaticResource Dw2VoidColor}" />
   <SolidColorBrush x:Key="Dw2Deep" Color="{StaticResource Dw2DeepColor}" />
@@ -26,6 +27,7 @@
   <SolidColorBrush x:Key="Dw2Muted" Color="{StaticResource Dw2MutedColor}" />
   <SolidColorBrush x:Key="Dw2Green" Color="{StaticResource Dw2GreenColor}" />
   <SolidColorBrush x:Key="Dw2Red" Color="{StaticResource Dw2RedColor}" />
+  <SolidColorBrush x:Key="Dw2GreenLight" Color="{StaticResource Dw2GreenLightColor}" />
 
   <!-- Overrides of the Fluent theme's own resource keys, so its templates pick up the palette. -->
   <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource Dw2SteelColor}" />

@@ -121,6 +121,12 @@ namespace DW2ModLauncher.Core.Services.Publishing
             string problem = IdentityProblem(meta);
             if (problem != null) throw new InvalidDataException(name + " " + problem + ", so it cannot be released.");
 
+            // Signing is opt-in, but a signature that is there must be good: a release must never ship one its own files contradict.
+            Signing.SignatureCheck signature = Signing.ModSignature.Verify(root);
+            if (signature.Status == Signing.SignatureStatus.Altered || signature.Status == Signing.SignatureStatus.Invalid)
+                throw new InvalidDataException(name + " carries a signature (" + Signing.ModSignature.FileName + ") that does not hold: " + string.Join("; ", signature.Problems.Take(5))
+                    + ". Publish again with signing on (Settings, Mod signing), or delete that file, so it cannot be released.");
+
             string version = (metadata.Version ?? "").Trim();
             string tag = TagFor(name, version);
             List<string> files = PublishedState.ContentFiles(root).OrderBy(f => f, StringComparer.Ordinal).ToList();
@@ -148,7 +154,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
 
             package.PreviewPath = WritePreview(root, metadata, tag, dir, package.Warnings);
             package.ManifestPath = Path.Combine(dir, tag + ".manifest.json");
-            WriteText(package.ManifestPath, Manifest(name, tag, version, kinds, metadata, meta, workshopId, Path.GetFileName(package.ZipPath), package.Size, digest, publishedUtc));
+            WriteText(package.ManifestPath, Manifest(root, name, tag, version, kinds, metadata, meta, workshopId, Path.GetFileName(package.ZipPath), package.Size, digest, publishedUtc, signature));
 
             package.NotesPath = Path.Combine(dir, tag + ".notes.md");
             WriteText(package.NotesPath, Notes(root, version));
@@ -192,7 +198,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
             return target;
         }
 
-        private static string Manifest(string name, string tag, string version, List<string> kinds, ModPublishMetadata metadata, LauncherMeta meta, string workshopId, string zipName, long size, string sha256, DateTime publishedUtc)
+        private static string Manifest(string root, string name, string tag, string version, List<string> kinds, ModPublishMetadata metadata, LauncherMeta meta, string workshopId, string zipName, long size, string sha256, DateTime publishedUtc, Signing.SignatureCheck signature)
         {
             JsonArray dependencies = new JsonArray();
             foreach (LauncherDependency dep in meta.dependencies ?? new List<LauncherDependency>())
@@ -225,6 +231,17 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 ["sha256"] = sha256,
                 ["publishedUtc"] = publishedUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)
             };
+            if (signature.Status == Signing.SignatureStatus.Valid)
+            {
+                manifest["signedBy"] = new JsonObject { ["alg"] = signature.Alg, ["keyId"] = signature.KeyId, ["publicKey"] = signature.PublicKey };
+                if (signature.SteamId != null) manifest["signedBy"]["steamId"] = signature.SteamId;
+                // The whole signature rides in the manifest too, so the catalog's Action can check the key really signed this uid, author and version
+                // without downloading the zip (which would count as a download). The catalog does not list it; the zip carries the same file.
+                JsonNode signatureFile = JsonNode.Parse(File.ReadAllText(Path.Combine(root, Signing.ModSignature.FileName), Encoding.UTF8));
+                manifest["signature"] = signatureFile;
+                // The key handovers lead to this key's signatures; the index keeps them so a player's launcher can follow them before a download.
+                if (signatureFile["successions"] != null) manifest["signedBy"]["successions"] = signatureFile["successions"].DeepClone();
+            }
             return manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n";
         }
 

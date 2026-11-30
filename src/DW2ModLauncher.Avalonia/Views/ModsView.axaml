@@ -93,17 +93,15 @@
               <!-- Removing a local mod (a catalog download or your own), the counterpart of Unsubscribe -->
               <Separator IsVisible="{Binding SelectedIsLocal}" />
               <MenuItem Header="{Binding L[DeleteMod]}" Command="{Binding DeleteModCommand}" IsVisible="{Binding SelectedIsLocal}" />
-              <!-- Mod author (your own local mods only) -->
+              <!-- Mod author commands (your own local mods only), straight in the menu -->
               <Separator IsVisible="{Binding SelectedIsOwn}" />
-              <MenuItem Header="{Binding L[AuthorMenu]}" IsVisible="{Binding SelectedIsOwn}">
-                <MenuItem Header="{Binding L[EditProperties]}" Command="{Binding EditPropertiesCommand}" />
-                <MenuItem Header="{Binding L[AddTranslation]}" Command="{Binding AddTranslationCommand}" />
-                <MenuItem Header="{Binding L[RenameMod]}" Command="{Binding RenameModCommand}" />
-                <MenuItem Header="{Binding L[NewIdentity]}" Command="{Binding NewIdentityCommand}" ToolTip.Tip="{Binding L[NewIdentityTooltip]}" />
-                <Separator />
-                <MenuItem Header="{Binding L[PublishMenu]}" Command="{Binding PublishCommand}" />
-                <MenuItem Header="{Binding L[MarkUpToDate]}" Command="{Binding MarkUpToDateCommand}" ToolTip.Tip="{Binding L[MarkUpToDateTooltip]}" />
-              </MenuItem>
+              <MenuItem Header="{Binding L[EditProperties]}" Command="{Binding EditPropertiesCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[AddTranslation]}" Command="{Binding AddTranslationCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[RenameMod]}" Command="{Binding RenameModCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[NewIdentity]}" Command="{Binding NewIdentityCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[NewIdentityTooltip]}" />
+              <Separator IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[PublishMenu]}" Command="{Binding PublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[MarkUpToDate]}" Command="{Binding MarkUpToDateCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[MarkUpToDateTooltip]}" />
             </ContextMenu>
           </ListBox.ContextMenu>
           <ListBox.ItemTemplate>
@@ -113,12 +111,25 @@
                   <Button Classes="glyph" Classes.on="{Binding Enabled}" Classes.caution="{Binding IsCaution}" Classes.conflict="{Binding IsConflict}" VerticalAlignment="Center"
                           Command="{Binding ToggleCommand}" CommandParameter="{Binding}" Content="{Binding StateGlyph}" ToolTip.Tip="{Binding HealthTip}" />
                   <TextBlock MinWidth="22" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" Text="{Binding LoadOrderNumber}" />
+                  <!-- Two fixed slots so the marks line up down the column. First: warning triangle (gold) for a caution, error circle (red) for a conflict, Material Design Icons, Apache-2.0. -->
+                  <Panel Width="18" VerticalAlignment="Center">
+                    <PathIcon IsVisible="{Binding IsCaution}" Width="18" Height="18" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding HealthTip}" Data="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
+                    <PathIcon IsVisible="{Binding IsConflict}" Width="18" Height="18" Foreground="{StaticResource Dw2Red}" ToolTip.Tip="{Binding HealthTip}" Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+                  </Panel>
+                  <!-- Second: the signature mark, a scribble over a line. Only a mod that carries a signature has one: green when it holds and the files are as signed, red when it does not verify. An unsigned mod shows nothing. -->
+                  <Panel Width="18" VerticalAlignment="Center">
+                    <Path IsVisible="{Binding SignedGreen}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2Green}" ToolTip.Tip="{Binding SignedTip}" Data="M2,15 C4,6 7,6 8,12 C9,17 11,8 14,11 C16,14 18,16 22,9 M2,21 L22,21" />
+                    <Path IsVisible="{Binding SignedBad}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2Red}" ToolTip.Tip="{Binding SignedTip}" Data="M2,15 C4,6 7,6 8,12 C9,17 11,8 14,11 C16,14 18,16 22,9 M2,21 L22,21" />
+                  </Panel>
+                  <!-- Third: the trust mark, the "verified user" shield (Material Design Icons, Apache-2.0, as on the Trusted mods button) in gold, when you trusted this mod. Trust is about the author, not the signature. -->
+                  <Panel Width="18" VerticalAlignment="Center">
+                    <PathIcon IsVisible="{Binding ShowTrusted}" Width="18" Height="18" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding TrustedTip}" Data="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
+                    <!-- A mod that runs no code has nothing to trust: a hollow shield with a check, in light green, saying what kind it is. -->
+                    <Path IsVisible="{Binding IsNoCode}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2GreenLight}" ToolTip.Tip="{Binding NoCodeTip}" Data="M12,2 L4,5.5 V11 C4,16 7.5,20.5 12,22 C16.5,20.5 20,16 20,11 V5.5 Z M8.3,12 L11,14.7 L15.7,9.5" />
+                  </Panel>
                 </StackPanel>
                 <StackPanel views:ColumnRowPanel.ColumnId="name" Classes="dim" Orientation="Horizontal" Spacing="8" Margin="4,0">
                   <Image Source="{Binding Thumbnail}" Width="72" Height="48" Stretch="Uniform" />
-                  <!-- Warning triangle (gold) for a caution, error circle (red) for a conflict, Material Design Icons, Apache-2.0 -->
-                  <PathIcon IsVisible="{Binding IsCaution}" Width="18" Height="18" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding HealthTip}" Data="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
-                  <PathIcon IsVisible="{Binding IsConflict}" Width="18" Height="18" VerticalAlignment="Center" Foreground="{StaticResource Dw2Red}" ToolTip.Tip="{Binding HealthTip}" Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
                   <TextBlock Classes="health" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <!-- The first dot is the Steam Workshop state, the second the GitHub state; each shows only when its channel is on in Settings. -->
                   <TextBlock Text="●" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" IsVisible="{Binding SteamDotChanged}" ToolTip.Tip="{Binding SteamDotTip}" />

@@ -147,5 +147,80 @@ namespace DW2ModLauncher.Tests
             Assert.False(CatalogTrust.MustAsk(back.TrustedCatalogMods, Entry()));
             Assert.True(CatalogTrust.MustAsk(back.TrustedCatalogMods, Entry(repo: "someone-else/fork")));
         }
+
+        // ---- local mods, whatever their source
+
+        private static ModInfo LocalMod(string uid = Uid, string author = "someone", string folder = "A") { return new ModInfo { Id = folder, Uid = uid, ActiveToken = "mods/" + folder, Folder = "x/" + folder, Author = author }; }
+
+        [Fact]
+        public void LocalMod_IsAskedAbout_UntilThePlayerTrustsIt()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            Assert.False(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod()));
+
+            CatalogTrust.TrustLocal(settings.TrustedCatalogMods, LocalMod());
+
+            Assert.True(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod()));
+            Assert.Equal(CatalogTrust.LocalSource, settings.TrustedCatalogMods[0].Source);
+        }
+
+        [Fact]
+        public void LocalMod_ByAnotherAuthor_IsANewQuestion()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            CatalogTrust.TrustLocal(settings.TrustedCatalogMods, LocalMod(author: "someone"));
+            Assert.False(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(author: "somebody else")));
+            Assert.True(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(author: " SOMEONE ")));
+        }
+
+        [Fact]
+        public void LocalMod_WithNoUid_IsKnownByItsFolderToken()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            ModInfo plain = LocalMod(uid: null, author: "", folder: "HandCopied");
+            CatalogTrust.TrustLocal(settings.TrustedCatalogMods, plain);
+
+            Assert.Equal("mods/HandCopied", settings.TrustedCatalogMods[0].Uid);
+            Assert.True(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, plain));
+            Assert.False(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(uid: null, author: "", folder: "Other")));
+        }
+
+        [Fact]
+        public void LocalMod_DownloadedFromTheCatalog_IsTrustedByThatEarlierAnswer()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            CatalogTrust.Trust(settings.TrustedCatalogMods, Entry("someone"));
+
+            Assert.True(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(author: "someone")));
+        }
+
+        [Fact]
+        public void LocalMod_IsNotTrustedByASteamRecordOfTheSameId()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            settings.TrustedCatalogMods.Add(new TrustedCatalogMod { Uid = Uid, Author = "someone", Source = CatalogTrust.SteamSource });
+            Assert.False(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod()));
+        }
+
+        [Fact]
+        public void LocalMod_TrustTiedToAKey_HoldsOnlyForThatKey()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            CatalogTrust.TrustLocal(settings.TrustedCatalogMods, LocalMod(), "aaaa");
+
+            Assert.True(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(), "aaaa"));
+            Assert.False(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(), "bbbb"));
+            Assert.False(CatalogTrust.IsLocalTrusted(settings.TrustedCatalogMods, LocalMod(), null));
+            Assert.Equal("aaaa", CatalogTrust.LocalKeyChanged(settings.TrustedCatalogMods, LocalMod(), null).KeyId);
+        }
+
+        [Fact]
+        public void LocalMod_TrustIsForgottenOnRevoke_ByUidOrByToken()
+        {
+            LauncherSettings settings = new LauncherSettings();
+            CatalogTrust.TrustLocal(settings.TrustedCatalogMods, LocalMod(uid: null, author: "", folder: "X"));
+            Assert.Equal(1, CatalogTrust.Revoke(settings.TrustedCatalogMods, "mods/X"));
+            Assert.Empty(settings.TrustedCatalogMods);
+        }
     }
 }

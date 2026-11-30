@@ -32,10 +32,10 @@ namespace DW2ModLauncher.Avalonia.Services
 
         public bool IsDialogOpen { get { return mainWindow().OwnedWindows.Count > 0; } }
 
-        public async Task ShowSettingsAsync(SettingsViewModel settings)
+        public async Task ShowSettingsAsync(SettingsViewModel settings, bool authoring)
         {
             if (settingsDialog != null) return;
-            settingsDialog = new SettingsDialog(settings);
+            settingsDialog = new SettingsDialog(settings, authoring);
             try { await settingsDialog.ShowDialog(mainWindow()); }
             finally { settingsDialog = null; }
         }
@@ -78,6 +78,11 @@ namespace DW2ModLauncher.Avalonia.Services
             return new TrustDialog(prompt).ShowDialog<bool>(owner());
         }
 
+        public Task<bool> ConfirmGrandfatherAsync(GrandfatherPrompt prompt)
+        {
+            return new GrandfatherDialog(prompt).ShowDialog<bool>(owner());
+        }
+
         public Task<bool> ShowTrustedModsAsync(TrustedModsViewModel model, string title, string note, string empty)
         {
             return new TrustedModsDialog(model, title, note, empty, OkText, CancelText).ShowDialog<bool>(owner());
@@ -100,9 +105,9 @@ namespace DW2ModLauncher.Avalonia.Services
             return picked == null ? null : items.Where(picked.Contains).ToList();
         }
 
-        public Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null)
+        public Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null, bool secret = false)
         {
-            return new InputDialog(title, label, initial, okText, cancelText, hint, choices, isInvalid).ShowDialog<string>(owner());
+            return new InputDialog(title, label, initial, okText, cancelText, hint, choices, isInvalid, secret).ShowDialog<string>(owner());
         }
 
         public Task<string[]> PromptRenameAsync(string title, string intro, string titleLabel, string folderLabel, string initialTitle, string initialFolder, Func<string, string> folderFor, Func<string, string> hint, Func<string, bool> folderInvalid)

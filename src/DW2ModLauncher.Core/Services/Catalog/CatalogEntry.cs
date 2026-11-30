@@ -14,6 +14,19 @@ namespace DW2ModLauncher.Core.Services.Catalog
         public bool Required { get; set; }
     }
 
+    /// <summary>The key a release says it was signed with (the index's <c>signedBy</c>). A claim until the download is checked (<c>CatalogInstaller.VerifySignature</c>).</summary>
+    public class CatalogSigner
+    {
+        public string Alg { get; set; }
+        public string KeyId { get; set; }
+        /// <summary>Base64 SubjectPublicKeyInfo.</summary>
+        public string PublicKey { get; set; }
+        /// <summary>The Steam account the key was linked to when it signed this release, or null.</summary>
+        public string SteamId { get; set; }
+        /// <summary>The key handovers that lead to this key, those that verified when the index was read (see <c>KeySuccession</c>). Empty when the key never replaced another.</summary>
+        public List<Signing.KeySuccession> Successions { get; } = new List<Signing.KeySuccession>();
+    }
+
     /// <summary>The newest release of one mod, as listed in the catalog's index.json.</summary>
     public class CatalogEntry
     {
@@ -46,12 +59,16 @@ namespace DW2ModLauncher.Core.Services.Catalog
         public long? Downloads { get; set; }
         /// <summary>The most downloads any one release of this mod has had, or null where the host publishes no counts. Nearly everyone downloads the version current at the time, so this tracks people better than the total, which counts every update again.</summary>
         public long? PeakDownloads { get; set; }
+        /// <summary>The key the author signed this release with, or null for an unsigned release (signing is opt-in).</summary>
+        public CatalogSigner Signer { get; set; }
     }
 
     /// <summary>A parsed index.json.</summary>
     public class CatalogIndex
     {
         public DateTime GeneratedUtc { get; set; }
+        /// <summary>Key moves the catalog's owner approved: old key id to new key id. The owner's word, not proof: the launcher only mentions it and still asks.</summary>
+        public Dictionary<string, string> KeySuccessors { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public List<CatalogEntry> Entries { get; } = new List<CatalogEntry>();
     }
 }

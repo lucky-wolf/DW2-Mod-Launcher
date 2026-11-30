@@ -16,6 +16,12 @@ namespace DW2ModLauncher.Avalonia.Views
         public string Description { get; set; }
         /// <summary>Shown in orange under the heading when this ID was trusted before at another source or author; empty otherwise.</summary>
         public string Notice { get; set; }
+        /// <summary>Shown in green under the author when the mod is signed (who signed it and with which key); empty for an unsigned mod, which gets no line and no warning.</summary>
+        public string Signer { get; set; }
+        /// <summary>Shown in orange when the signature raises a question: another key under the same author name, a key that changed or is gone, files altered after signing; empty otherwise.</summary>
+        public string SignerNotice { get; set; }
+        /// <summary>Shown in red when the signature contradicts Steam or the player's earlier answers about who signed (a Steam account that is not the publisher, a key that changed accounts); empty otherwise.</summary>
+        public string SignerAlert { get; set; }
         public string Warning { get; set; }
         public string Question { get; set; }
         public string Footnote { get; set; }
@@ -49,6 +55,12 @@ namespace DW2ModLauncher.Avalonia.Views
             DescriptionText.IsVisible = !string.IsNullOrEmpty(prompt.Description);
             NoticeText.Text = prompt.Notice;
             NoticeText.IsVisible = !string.IsNullOrEmpty(prompt.Notice);
+            SignerText.Text = prompt.Signer;
+            SignerText.IsVisible = !string.IsNullOrEmpty(prompt.Signer);
+            SignerNoticeText.Text = prompt.SignerNotice;
+            SignerNoticeText.IsVisible = !string.IsNullOrEmpty(prompt.SignerNotice);
+            SignerAlertText.Text = prompt.SignerAlert;
+            SignerAlertText.IsVisible = !string.IsNullOrEmpty(prompt.SignerAlert);
             WarningText.Text = prompt.Warning;
             QuestionText.Text = prompt.Question;
             FootnoteText.Text = prompt.Footnote;

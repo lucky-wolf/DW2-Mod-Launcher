@@ -10,6 +10,7 @@ using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services;
 using DW2ModLauncher.Core.Services.Catalog;
 using DW2ModLauncher.Core.Services.Publishing;
+using DW2ModLauncher.Core.Services.Signing;
 
 namespace DW2ModLauncher.Avalonia.ViewModels
 {
@@ -48,9 +49,228 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             RenameProfileCommand = new RelayCommand(RenameProfile, () => HasProfile);
             NewProfileCommand = new RelayCommand(NewProfile);
             DeleteProfileCommand = new RelayCommand(DeleteProfile, () => HasProfile);
+            CreateKeyCommand = new RelayCommand(CreateKey);
+            ExportKeyCommand = new RelayCommand(ExportKey, () => authorKey != null);
+            ImportKeyCommand = new RelayCommand(ImportKey);
+            CopyFingerprintCommand = new RelayCommand(CopyFingerprint, () => authorKey != null);
+            LinkSteamCommand = new RelayCommand(LinkSteam, () => authorKey != null && authorKey.SteamId == null && steamEnabled);
         }
 
         public LocalizedStrings L { get { return main.L; } }
+
+        // ---- Mod signing (docs/plans/mod-signing.md). The key buttons act at once (they write the key file); only the switch waits for OK.
+
+        public RelayCommand CreateKeyCommand { get; }
+        public RelayCommand ExportKeyCommand { get; }
+        public RelayCommand ImportKeyCommand { get; }
+        public RelayCommand CopyFingerprintCommand { get; }
+        public RelayCommand LinkSteamCommand { get; }
+        private bool signMods;
+        /// <summary>Sign the mods this author publishes. Off by default.</summary>
+        public bool SignMods { get { return signMods; } set { Set(ref signMods, value); } }
+        private AuthorKey authorKey;
+        private string keyProblem;
+
+        /// <summary>The line under the switch: who the key is for and its fingerprint, that there is none, or why the stored one cannot be used.</summary>
+        public string KeyStatus
+        {
+            get
+            {
+                if (keyProblem != null) return main.T("SigningKeyBroken", ("Problem", keyProblem));
+                if (authorKey == null) return main.T("SigningKeyNone");
+                return authorKey.SteamId == null
+                    ? main.T("SigningKeyInfo", ("Author", authorKey.Author), ("Fingerprint", AuthorKey.Fingerprint(authorKey.KeyId)))
+                    : main.T("SigningKeyInfoSteam", ("Author", authorKey.Author), ("Fingerprint", AuthorKey.Fingerprint(authorKey.KeyId)), ("SteamId", authorKey.SteamId));
+            }
+        }
+
+        private void RefreshKey()
+        {
+            authorKey = null;
+            keyProblem = null;
+            try { authorKey = AuthorKeyStore.Load(UserDataRoot.Get()); }
+            catch (InvalidDataException ex)
+            {
+                Logger.LogException("Load author key", ex);
+                keyProblem = ex.Message;
+            }
+            Raise(nameof(KeyStatus));
+            ExportKeyCommand.RaiseCanExecuteChanged();
+            CopyFingerprintCommand.RaiseCanExecuteChanged();
+            LinkSteamCommand.RaiseCanExecuteChanged();
+        }
+
+        /// <summary>Whether a key (usable or not) is there to lose: replacing it asks first.</summary>
+        private bool HasKeyToLose { get { return authorKey != null || keyProblem != null; } }
+
+        private async Task<bool> ConfirmReplaceKeyAsync(string newFingerprint)
+        {
+            if (!HasKeyToLose) return true;
+            string message = authorKey == null
+                ? main.T("SigningReplaceBrokenConfirm")
+                : main.T("SigningReplaceConfirm", ("Fingerprint", AuthorKey.Fingerprint(authorKey.KeyId)));
+            return await main.Dialogs.ConfirmAsync(message, "DW2 Mod Launcher", main.T("Yes"), main.T("No"));
+        }
+
+        /// <summary>
+        /// When a usable key is being replaced by another, offers to have the old one sign the handover (docs/plans/mod-signing.md, key succession), so players who trusted it
+        /// follow the move without being asked again. Returns <paramref name="replacement"/> with the handover when the author agrees, else as it was.
+        /// </summary>
+        private async Task<AuthorKey> OfferHandoverAsync(AuthorKey replacement)
+        {
+            if (authorKey == null || authorKey.KeyId == replacement.KeyId) return replacement;
+            if (!await main.Dialogs.ConfirmAsync(main.T("SigningHandoverConfirm", ("OldKey", AuthorKey.Fingerprint(authorKey.KeyId)), ("Key", AuthorKey.Fingerprint(replacement.KeyId))), "DW2 Mod Launcher", main.T("Yes"), main.T("No")))
+                return replacement;
+            try { return replacement.TakingOverFrom(authorKey, DateTime.UtcNow); }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.Security.Cryptography.CryptographicException)
+            {
+                Logger.LogException("Hand over the author key", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningHandoverFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+                return replacement;
+            }
+        }
+
+        private async Task CreateKey()
+        {
+            string author = (authorName ?? "").Trim();
+            if (author.Length == 0) { await main.Dialogs.ShowMessageAsync(main.T("SigningNeedAuthor"), "DW2 Mod Launcher"); return; }
+            if (!await ConfirmReplaceKeyAsync(null)) return;
+            try
+            {
+                // With Steam on, the key is made for the account logged in to Steam here, so every signature names it (Steam's own login file; no network).
+                SteamLoginAccount account = steamEnabled ? await FindSteamAccountAsync() : null;
+                AuthorKey key = await OfferHandoverAsync(AuthorKey.Generate(author, account?.SteamId));
+                AuthorKeyStore.Save(UserDataRoot.Get(), key);
+                RefreshKey();
+                main.SetStatus(main.T("SigningCreated", ("Fingerprint", AuthorKey.Fingerprint(key.KeyId))));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.Cryptography.CryptographicException)
+            {
+                Logger.LogException("Create author key", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningCreateFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        /// <summary>The account logged in to Steam on this computer, or null (after saying why) when there is none or its file cannot be read.</summary>
+        private async Task<SteamLoginAccount> FindSteamAccountAsync()
+        {
+            try
+            {
+                SteamLoginAccount account = SteamLoginUser.FindMostRecent();
+                if (account == null) await main.Dialogs.ShowMessageAsync(main.T("SigningNoSteamAccount"), "DW2 Mod Launcher");
+                return account;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.LogException("Find the logged-in Steam account", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningSteamUnreadable", ("Problem", ex.Message)), "DW2 Mod Launcher");
+                return null;
+            }
+        }
+
+        private async Task LinkSteam()
+        {
+            if (authorKey == null || authorKey.SteamId != null) return;
+            SteamLoginAccount account = await FindSteamAccountAsync();
+            if (account == null) return;
+            if (!await main.Dialogs.ConfirmAsync(main.T("SigningLinkConfirm", ("Name", account.PersonaName), ("SteamId", account.SteamId)), "DW2 Mod Launcher", main.T("Yes"), main.T("No"))) return;
+            try
+            {
+                AuthorKey linked = authorKey.WithSteamId(account.SteamId);
+                AuthorKeyStore.Save(UserDataRoot.Get(), linked);
+                RefreshKey();
+                main.SetStatus(main.T("SigningLinked", ("SteamId", account.SteamId)));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)
+            {
+                Logger.LogException("Link author key to Steam", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningLinkFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        private async Task ExportKey()
+        {
+            if (authorKey == null) return;
+            // A passphrase keeps the file safe wherever it ends up; an author who puts it straight into a password manager can skip it, knowing what that means.
+            int how = await main.Dialogs.ChooseAsync(main.T("SigningExportChoice"), main.T("SigningExportTitle"), new[] { main.T("SigningExportWithPassphrase"), main.T("SigningExportNoPassphrase"), main.T("Cancel") });
+            if (how != 0 && how != 1) return;
+            string passphrase = null;
+            if (how == 0)
+            {
+                passphrase = await main.Dialogs.PromptTextAsync(main.T("SigningExportTitle"), main.T("SigningPassphrasePrompt", ("Count", AuthorKey.MinPassphraseLength)), "", main.T("OK"), main.T("Cancel"),
+                    typed => AuthorKey.PassphraseProblem(typed) == null ? "" : main.T("SigningPassphraseTooShort", ("Count", AuthorKey.MinPassphraseLength)),
+                    null, typed => AuthorKey.PassphraseProblem(typed) != null, true);
+                if (passphrase == null) return;
+                string again = await main.Dialogs.PromptTextAsync(main.T("SigningExportTitle"), main.T("SigningPassphraseAgain"), "", main.T("OK"), main.T("Cancel"),
+                    typed => typed == passphrase || typed.Length == 0 ? "" : main.T("SigningPassphraseDiffers"), null, typed => typed != passphrase, true);
+                if (again == null) return;
+            }
+            string folder = await main.Dialogs.PickFolderAsync(main.T("SigningExportFolder"), null);
+            if (folder == null) return;
+            string name = new string(authorKey.Author.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c).ToArray()) + "-author-key.dw2key";
+            string path = Path.Combine(folder, name);
+            if (File.Exists(path) && !await main.Dialogs.ConfirmAsync(main.T("SigningExportExists", ("File", path)), "DW2 Mod Launcher", main.T("Yes"), main.T("No"))) return;
+            try
+            {
+                string text = passphrase == null ? authorKey.ExportUnprotected() : await Task.Run(() => authorKey.ExportEncrypted(passphrase));
+                File.WriteAllText(path, text, new System.Text.UTF8Encoding(false));
+                main.SetStatus(main.T(passphrase == null ? "SigningExportedPlain" : "SigningExported", ("File", path)));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.Cryptography.CryptographicException)
+            {
+                Logger.LogException("Export author key", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningExportFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        private async Task ImportKey()
+        {
+            string path = await main.Dialogs.PickFileAsync(main.T("SigningImportPick"), null, main.T("SigningKeyFiles"), "*.dw2key", "*.json");
+            if (path == null) return;
+            string text;
+            try { text = File.ReadAllText(path, System.Text.Encoding.UTF8); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.LogException("Read author key file", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningImportFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+                return;
+            }
+            string passphrase = null;
+            if (AuthorKey.NeedsPassphrase(text))
+            {
+                passphrase = await main.Dialogs.PromptTextAsync(main.T("SigningImportTitle"), main.T("SigningImportPassphrase"), "", main.T("OK"), main.T("Cancel"), null, null, null, true);
+                if (passphrase == null) return;
+            }
+            try
+            {
+                AuthorKey key = await Task.Run(() => AuthorKey.Import(text, passphrase));
+                if (!await ConfirmReplaceKeyAsync(AuthorKey.Fingerprint(key.KeyId))) return;
+                key = await OfferHandoverAsync(key);
+                AuthorKeyStore.Save(UserDataRoot.Get(), key);
+                RefreshKey();
+                main.SetStatus(main.T("SigningImported", ("Fingerprint", AuthorKey.Fingerprint(key.KeyId))));
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.LogException("Import author key", ex);
+                await main.Dialogs.ShowMessageAsync(main.T("SigningImportFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        private async Task CopyFingerprint()
+        {
+            if (authorKey == null) return;
+            try
+            {
+                await main.Dialogs.CopyTextAsync(AuthorKey.Fingerprint(authorKey.KeyId));
+                main.SetStatus(main.T("SigningFingerprintCopied"));
+            }
+            catch (InvalidOperationException ex)
+            {
+                Logger.LogException("Copy fingerprint", ex);
+                await main.Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher");
+            }
+        }
 
         public RelayCommand AutoDetectCommand { get; }
         public RelayCommand BrowseGameCommand { get; }
@@ -96,7 +316,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool publishToGitHub;
         private string catalogUrl = "";
         /// <summary>The game starts with its --skip-splash switch, so the splash screen is not shown.</summary>
-        public bool SteamEnabled { get { return steamEnabled; } set { Set(ref steamEnabled, value); } }
+        public bool SteamEnabled { get { return steamEnabled; } set { if (Set(ref steamEnabled, value)) LinkSteamCommand?.RaiseCanExecuteChanged(); } }
         public bool PublishToGitHub { get { return publishToGitHub; } set { Set(ref publishToGitHub, value); } }
         public bool CatalogEnabled { get { return catalogEnabled; } set { Set(ref catalogEnabled, value); } }
         /// <summary>The catalog address box; empty means the built-in address.</summary>
@@ -231,6 +451,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CatalogEnabled = s.CatalogEnabled;
             SteamEnabled = s.SteamEnabled == true;
             PublishToGitHub = s.PublishToGitHub;
+            SignMods = s.SignMods;
+            RefreshKey();
             CatalogUrl = s.CatalogUrl ?? "";
             gameMonitor = (s.GameMonitor ?? "").Trim();
             monitorLabels = DisplayChoices.Labels(DisplayEnumerator.List());
@@ -279,12 +501,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return false;
             }
             CatalogUrl = catalog;
-            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "")) return true;
+            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "")) return true;
             s.ClearCrashIndication = clearCrashIndication;
             s.SkipSplash = skipSplash;
             s.CatalogEnabled = catalogEnabled;
             s.SteamEnabled = steamEnabled;
             s.PublishToGitHub = publishToGitHub;
+            s.SignMods = signMods;
             s.CatalogUrl = catalog.Length == 0 ? null : catalog;
             main.CatalogSettingChanged();
             s.GameMonitor = gameMonitor;

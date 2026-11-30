@@ -121,6 +121,23 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void Tokens_AuthorKeyIsFilledFromTheKeyGiven_AndOnlyAskedWhenUsed()
+        {
+            int asked = 0;
+            Func<string> key = () => { asked++; return "3f2a 91bc"; };
+            Assert.Equal("My key: 3f2a 91bc", DescriptionTokens.Expand("My key: {authorkey}", "1.0.0", DateTime.Now, null, key));
+            Assert.Equal(1, asked);
+            Assert.Equal("Version 1.0.0", DescriptionTokens.Expand("Version {version}", "1.0.0", DateTime.Now, null, key));
+            Assert.Equal(1, asked);
+        }
+
+        [Fact]
+        public void Tokens_AuthorKeyWithNoKeyGivenIsAnError()
+        {
+            Assert.Throws<FormatException>(() => DescriptionTokens.Expand("{authorkey}", "1.0.0", DateTime.Now));
+        }
+
+        [Fact]
         public void Tokens_ChangesWithNoEntriesIsAnError()
         {
             Assert.Throws<FormatException>(() => DescriptionTokens.Expand("{changes}", "1.0.0", DateTime.Now));
