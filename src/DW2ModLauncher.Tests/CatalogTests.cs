@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services.Catalog;
 using Xunit;
@@ -49,6 +50,32 @@ namespace DW2ModLauncher.Tests
             Assert.Equal("Settings Keeper", dep.Mod);
             Assert.Equal("3824847512", dep.WorkshopId);
             Assert.False(dep.Required);
+        }
+
+        private static string Parts(params long[] sizes)
+        {
+            return ",\"parts\":[" + string.Join(",", sizes.Select((s, i) => "{\"url\":\"https://github.com/o/r/releases/download/t/t.zip.00" + (i + 1) + "\",\"size\":" + s + ",\"sha256\":\"" + Sha + "\"}")) + "]";
+        }
+
+        [Fact]
+        public void Parse_ReadsThePartsOfASplitRelease()
+        {
+            CatalogEntry e = CatalogParser.Parse(Index(Entry(Parts(300000, 119556)))).Entries.Single();
+
+            Assert.Equal(new long[] { 300000, 119556 }, e.Parts.Select(p => p.Size));
+            Assert.EndsWith("t.zip.002", e.Parts[1].Url);
+        }
+
+        [Fact]
+        public void Parse_PartsThatDoNotAddUpToTheSize_AreRefused()
+        {
+            Assert.Contains("add up", Assert.Throws<FormatException>(() => CatalogParser.Parse(Index(Entry(Parts(300000, 5))))).Message);
+        }
+
+        [Fact]
+        public void Parse_AWholeReleaseHasNoParts()
+        {
+            Assert.Empty(CatalogParser.Parse(Index(Entry())).Entries.Single().Parts);
         }
 
         [Fact]

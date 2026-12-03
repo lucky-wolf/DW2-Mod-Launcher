@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -108,6 +109,28 @@ namespace DW2ModLauncher.Core.Services.Catalog
             if (entry.Size <= 0) throw new FormatException(Capital(where) + " has a size of " + entry.Size + " bytes.");
             if (!Uri.TryCreate(entry.DownloadUrl, UriKind.Absolute, out Uri uri) || uri.Scheme != Uri.UriSchemeHttps)
                 throw new FormatException(Capital(where) + " has a download address that is not an https URL.");
+
+            if (item.TryGetProperty("parts", out JsonElement parts) && parts.ValueKind != JsonValueKind.Null)
+            {
+                if (parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() < 2) throw new FormatException(Capital(where) + " has \"parts\" that are not a list of at least two.");
+                foreach (JsonElement part in parts.EnumerateArray())
+                {
+                    if (part.ValueKind != JsonValueKind.Object) throw new FormatException(Capital(where) + " has a part that is not an object.");
+                    CatalogPart read = new CatalogPart
+                    {
+                        Url = RequiredString(part, "url", where + " part"),
+                        Size = RequiredLong(part, "size", where + " part"),
+                        Sha256 = RequiredString(part, "sha256", where + " part").ToLowerInvariant()
+                    };
+                    if (!Uri.TryCreate(read.Url, UriKind.Absolute, out Uri partUri) || partUri.Scheme != Uri.UriSchemeHttps)
+                        throw new FormatException(Capital(where) + " has a part whose address is not an https URL.");
+                    if (read.Size <= 0) throw new FormatException(Capital(where) + " has a part of " + read.Size + " bytes.");
+                    if (!Regex.IsMatch(read.Sha256, "^[0-9a-f]{64}$")) throw new FormatException(Capital(where) + " has a part with a sha256 that is not 64 hex digits.");
+                    entry.Parts.Add(read);
+                }
+                if (entry.Parts.Sum(x => x.Size) != entry.Size)
+                    throw new FormatException(Capital(where) + " has parts that add up to " + entry.Parts.Sum(x => x.Size) + " bytes but a size of " + entry.Size + ".");
+            }
 
             if (entry.PreviewUrl != null && (!Uri.TryCreate(entry.PreviewUrl, UriKind.Absolute, out Uri preview) || preview.Scheme != Uri.UriSchemeHttps
                 || !Regex.IsMatch(preview.AbsolutePath, @"\.(png|jpe?g)$", RegexOptions.IgnoreCase)))

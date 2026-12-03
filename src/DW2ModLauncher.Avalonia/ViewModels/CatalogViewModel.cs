@@ -331,6 +331,40 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Selected = Rows.FirstOrDefault(r => r.Entry.Id == keep);
         }
 
+        private CancellationTokenSource installCancel;
+        private TaskCompletionSource<bool> installDone;
+        private string installingMod;
+        private bool unpacking;
+
+        /// <summary>Whether a download or install started from this window is running.</summary>
+        public bool IsInstalling { get { return installCancel != null; } }
+
+        /// <summary>
+        /// Asked when the player closes the window. True when it may close: nothing is running, or the player chose to cancel the download and it has stopped.
+        /// Unpacking and replacing the installed copy cannot be stopped partway, so then the window stays open and says why.
+        /// </summary>
+        public async Task<bool> ConfirmCloseAsync()
+        {
+            if (installCancel == null) return true;
+            TaskCompletionSource<bool> done = installDone;
+            string mod = installingMod;
+            if (unpacking)
+            {
+                await main.Dialogs.ShowMessageAsync(main.T("CatalogCloseWhileUnpacking", ("Mod", mod)), "DW2 Mod Launcher");
+                return false;
+            }
+            if (!await main.Dialogs.ConfirmAsync(main.T("CatalogCancelDownloadPrompt", ("Mod", mod)), "DW2 Mod Launcher", main.T("CatalogCancelDownload"), main.T("CatalogKeepDownloading"))) return false;
+            if (installCancel == null) return true; // it finished while the question was open
+            if (unpacking)
+            {
+                await main.Dialogs.ShowMessageAsync(main.T("CatalogCloseWhileUnpacking", ("Mod", mod)), "DW2 Mod Launcher");
+                return false;
+            }
+            installCancel.Cancel();
+            await done.Task;
+            return true;
+        }
+
         /// <summary>Download (or update) the row's mod: confirm, download and verify, unpack, replace the installed copy (to the recycle bin), refresh the launcher's list.</summary>
         private async Task InstallAsync(CatalogRowViewModel row)
         {
@@ -388,6 +422,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             if (!await ConfirmTrustAsync(new[] { entry }.Concat(companions).ToList())) return;
 
             string work = System.IO.Path.Combine(UserDataRoot.GetCache(), "Catalog", "Downloads");
+            installCancel = new CancellationTokenSource();
+            installDone = new TaskCompletionSource<bool>();
+            installingMod = entry.Name;
             try
             {
                 // Dependencies first, so the mod never lands in the mods folder ahead of what it needs; the first failure stops the rest.
@@ -398,6 +435,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             finally
             {
                 row.ProgressText = "";
+                installCancel.Dispose();
+                installCancel = null;
+                unpacking = false;
+                installDone.TrySetResult(true);
                 Rebuild();
             }
         }
@@ -477,15 +518,37 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Progress<UpdateProgress> progress = new Progress<UpdateProgress>(p =>
                     row.ProgressText = main.T("CatalogDownloadingProgress", ("Percent", p.Total > 0 ? (int)(p.Done * 100 / p.Total) : 0)));
                 row.ProgressText = main.T("CatalogDownloadingProgress", ("Percent", 0));
-                zip = await CatalogInstaller.DownloadAsync(entry, AppVersion.Current, work, progress, CancellationToken.None);
+                // A zip released in parts keeps the parts it has when one fails; the player chooses to carry on from there or to delete them.
+                while (zip == null)
+                {
+                    try { zip = await CatalogInstaller.DownloadAsync(entry, AppVersion.Current, work, progress, installCancel.Token); }
+                    catch (CatalogDownloadInterruptedException interrupted)
+                    {
+                        Logger.LogException("Download catalog mod " + entry.Id, interrupted);
+                        bool again = await main.Dialogs.ConfirmAsync(main.T("CatalogPartFailed", ("Mod", entry.Name), ("Part", interrupted.Part), ("Total", interrupted.Total), ("Saved", interrupted.Saved), ("Problem", interrupted.Problem)),
+                            "DW2 Mod Launcher", main.T("CatalogPartRetry"), main.T("CatalogPartDiscard"));
+                        if (again) continue;
+                        CatalogInstaller.DiscardParts(entry, work);
+                        main.SetStatus(main.T("CatalogDownloadCancelledStatus", ("Mod", entry.Name)));
+                        return false;
+                    }
+                }
                 row.ProgressText = main.T("CatalogUnpacking");
                 string stage = System.IO.Path.Combine(work, "stage");
+                unpacking = true;
                 string installed = await Task.Run(() => CatalogInstaller.Install(zip, entry.Name, modsRoot, existing, stage, entry));
                 // A downloaded mod must say whose it is (that is how the launcher tells it from the player's own), so a mod that names no author gets the catalog's.
                 LauncherMetaWriter.StampAuthor(installed, entry.Author, false);
                 main.Refresh();
                 main.SetStatus(main.T(existing != null ? "CatalogUpdatedStatus" : "CatalogInstalledStatus", ("Mod", entry.Name), ("Version", entry.Version)));
                 return true;
+            }
+            catch (OperationCanceledException)
+            {
+                // The player cancelled in the close question: the partial download and any saved parts go.
+                CatalogInstaller.DiscardParts(entry, work);
+                main.SetStatus(main.T("CatalogDownloadCancelledStatus", ("Mod", entry.Name)));
+                return false;
             }
             catch (Exception ex)
             {
