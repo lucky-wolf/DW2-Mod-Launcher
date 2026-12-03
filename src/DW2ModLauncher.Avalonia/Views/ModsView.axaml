@@ -117,9 +117,9 @@
                     <PathIcon IsVisible="{Binding IsConflict}" Width="18" Height="18" Foreground="{StaticResource Dw2Red}" ToolTip.Tip="{Binding HealthTip}" Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
                   </Panel>
                   <!-- Second: the signature mark, a scribble over a line. Only a mod that carries a signature has one: green when it holds and the files are as signed, red when it does not verify. An unsigned mod shows nothing. -->
-                  <Panel Width="18" VerticalAlignment="Center">
-                    <Path IsVisible="{Binding SignedGreen}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2Green}" ToolTip.Tip="{Binding SignedTip}" Data="M2,15 C4,6 7,6 8,12 C9,17 11,8 14,11 C16,14 18,16 22,9 M2,21 L22,21" />
-                    <Path IsVisible="{Binding SignedBad}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2Red}" ToolTip.Tip="{Binding SignedTip}" Data="M2,15 C4,6 7,6 8,12 C9,17 11,8 14,11 C16,14 18,16 22,9 M2,21 L22,21" />
+                  <Panel Width="18" Height="18" VerticalAlignment="Center">
+                    <Path IsVisible="{Binding SignedGreen}" Width="18" Height="14" VerticalAlignment="Bottom" Margin="0,0,0,1" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2Green}" ToolTip.Tip="{Binding SignedTip}" Data="M2,15 C4,6 7,6 8,12 C9,17 11,8 14,11 C16,14 18,16 22,9 M2,21 L22,21" />
+                    <Path IsVisible="{Binding SignedBad}" Width="18" Height="14" VerticalAlignment="Bottom" Margin="0,0,0,1" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2Red}" ToolTip.Tip="{Binding SignedTip}" Data="M2,15 C4,6 7,6 8,12 C9,17 11,8 14,11 C16,14 18,16 22,9 M2,21 L22,21" />
                   </Panel>
                   <!-- Third: the trust mark, the "verified user" shield (Material Design Icons, Apache-2.0, as on the Trusted mods button) in light green, when you trusted this mod: the same shape and color as the hollow no-code shield below, solid instead of outline. Trust is about the author, not the signature. -->
                   <Panel Width="18" VerticalAlignment="Center">

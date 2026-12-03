@@ -52,10 +52,21 @@ namespace DW2ModLauncher.Tests
             {
                 ["A"] = Declares(("G:Look()", "postfix", "observes"), ("G:Skip()", "prefix", "skips-original")),
                 ["B"] = Declares(("G:Look()", "postfix", "observes")),
-                ["C"] = Declares(("G:Skip()", "postfix", "observes")),
+                ["C"] = Declares(("G:Skip()", "prefix", "observes")),
             });
             Assert.Equal(HookSeverity.Conflict, analysis.Overlaps.Single(o => o.Target == "G:Skip()").Severity);
             Assert.Equal(HookSeverity.Info, analysis.Overlaps.Single(o => o.Target == "G:Look()").Severity);
+        }
+
+        [Fact]
+        public void PostfixObserverBesideASkippingPrefixIsInfo()
+        {
+            HookAnalysis analysis = Run(new List<ModInfo> { Mod("A", "x"), Mod("B", "y") }, new Dictionary<string, (HookManifest, string)>
+            {
+                ["A"] = Declares(("G:Skip()", "prefix", "skips-original")),
+                ["B"] = Declares(("G:Skip()", "postfix", "observes")),
+            });
+            Assert.Equal(HookSeverity.Info, Assert.Single(analysis.Overlaps).Severity);
         }
 
         [Fact]

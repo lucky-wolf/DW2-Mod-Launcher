@@ -1,5 +1,8 @@
 ## Unreleased
 
+## 1.1.2 (2026-12-02)
+- Fixed an edge case which couldn't properly record a non-conflict on watch-only harmony patches
+
 ## 1.1.1 (2026-11-30)
 - Mods you trust show a solid light-green shield in the list
 
