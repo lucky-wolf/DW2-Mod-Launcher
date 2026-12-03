@@ -1,6 +1,6 @@
 # Mods menu (in-game)
 
-When the game is started through the launcher, the game's Game Menu (Esc) gets a **Mods** button inside its panel, where the Random Seed text used to be. Click it and a centered dialog opens, styled like Settings: **DW2 Mod Launcher** first (a dialog with the launcher's version and the code mods loaded this session, numbered in load order with their versions, the same list Positronic Matrix stamps into saved games; its Ok returns to this dialog; the status panel is still opened from the status line, see [Mod Status Line.md](<Mod Status Line.md>)), then one button per code mod that added an entry, alphabetically. Click an entry to run it; the dialog closes (see [The stack](#the-stack)). Design notes: [plans/mod-menu.md](plans/mod-menu.md).
+When the game is started through the launcher, the game's Game Menu (Esc) gets a **Mods** button inside its panel, where the Random Seed text used to be. Click it and a centered dialog opens, styled like Settings: **DW2 Mod Launcher** first (a group with two buttons: **Starting Mods**, the mods that built this game's data when it was created, from Positronic Matrix's stored list, and **Current Mods**, the launcher's version and the code mods loaded this session, numbered in load order with their versions, the same list Positronic Matrix stamps into saved games; clicking the text of either copies the whole list, with a note that fades; their Back returns to the group, which has its own Back (to Mods) and Close (out of the Game Menu); the status panel is still opened from the status line, see [Mod Status Line.md](<Mod Status Line.md>)), then one button per code mod that added an entry, alphabetically. Click an entry to run it; the dialog closes (see [The stack](#the-stack)). Design notes: [plans/mod-menu.md](plans/mod-menu.md).
 
 The Random Seed text now lives on a button below Mods: click it to copy the seed to the clipboard (it says "Copied to clipboard" for two seconds). The panel is made one row taller for it.
 
@@ -91,3 +91,7 @@ A mod that does not call `Show()` simply leaves the player on the Esc menu when 
 - The handler runs on the game's input thread inside a click: do the quick thing (open your dialog, toggle a setting) and return.
 - The dialog is modal and closes with its Close button, the x, or when the Game Menu closes.
 - If a game update renames a member the widget uses, `dw2modlauncher.log` says which ("status widget not installed"), and the status line and the menu are the only things lost.
+
+## Escape
+
+With Settings Keeper loaded, Escape goes up one level in the launcher's own dialogs: a list (Starting Mods / Current Mods) to the launcher dialog, that to the Mods dialog, the Mods dialog to the Game Menu. The status widget at the lower left joins the same stack: Escape closes the open mod's details, then the list. The loader joins Settings Keeper's `settings-keeper.escape-stack` live channel (v1) once it appears; without it Escape closes the Game Menu and the dialogs with it, as before.

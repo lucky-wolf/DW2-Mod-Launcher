@@ -1,6 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using DW2ModLauncher.Core.Services.Catalog;
 using Xunit;
 
@@ -100,6 +106,8 @@ namespace DW2ModLauncher.Tests
 
         private string Mods { get { string m = Path.Combine(root, "mods"); Directory.CreateDirectory(m); return m; } }
 
+        private string Work { get { return Path.Combine(root, "work"); } }
+
         private string Stage { get { return Path.Combine(root, "stage"); } }
 
         [Fact]
@@ -169,6 +177,127 @@ namespace DW2ModLauncher.Tests
             CatalogInstaller.Verify(entry, 10, "abcdef");
             Assert.Throws<CatalogInstallException>(() => CatalogInstaller.Verify(entry, 11, "abcdef"));
             Assert.Throws<CatalogInstallException>(() => CatalogInstaller.Verify(entry, 10, "abcdee"));
+        }
+
+        // ---- zips released in parts
+
+        private static string Hex(byte[] bytes) { return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(); }
+
+        /// <summary>An entry whose zip (the given bytes) is served as parts of <paramref name="partSize"/> bytes from fake addresses.</summary>
+        private static (CatalogEntry Entry, Dictionary<string, byte[]> Served) SplitEntry(byte[] zip, int partSize)
+        {
+            CatalogEntry entry = new CatalogEntry { Id = "Big", Version = "1.0.0", Size = zip.Length, Sha256 = Hex(zip), DownloadUrl = "https://x/0" };
+            Dictionary<string, byte[]> served = new Dictionary<string, byte[]>();
+            for (int at = 0, n = 1; at < zip.Length; at += partSize, n++)
+            {
+                byte[] piece = zip.Skip(at).Take(partSize).ToArray();
+                string url = "https://x/" + n;
+                served[url] = piece;
+                entry.Parts.Add(new CatalogPart { Url = url, Size = piece.Length, Sha256 = Hex(piece) });
+            }
+            return (entry, served);
+        }
+
+        private static CatalogInstaller.Fetcher Serve(Dictionary<string, byte[]> served, List<string> asked, Func<string, int, bool> fail = null)
+        {
+            return async (url, consume, token) =>
+            {
+                asked.Add(url);
+                if (fail != null && fail(url, asked.Count(a => a == url))) throw new HttpRequestException("connection lost");
+                using (MemoryStream stream = new MemoryStream(served[url])) await consume(stream);
+            };
+        }
+
+        private static byte[] Bytes(int count) { return Enumerable.Range(0, count).Select(i => (byte)(i * 31 + 7)).ToArray(); }
+
+        [Fact]
+        public async Task Download_InParts_JoinsThemIntoTheZipAndLeavesNoParts()
+        {
+            byte[] zip = Bytes(1000);
+            (CatalogEntry entry, Dictionary<string, byte[]> served) = SplitEntry(zip, 300);
+
+            string path = await CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, new List<string>()));
+
+            Assert.Equal(zip, File.ReadAllBytes(path));
+            Assert.False(Directory.Exists(CatalogInstaller.PartsFolder(entry, Work)));
+        }
+
+        [Fact]
+        public async Task Download_InParts_ARetriedPartSucceedsWithoutAskingThePlayer()
+        {
+            byte[] zip = Bytes(1000);
+            (CatalogEntry entry, Dictionary<string, byte[]> served) = SplitEntry(zip, 300);
+            List<string> asked = new List<string>();
+
+            string path = await CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, asked, (url, time) => url == "https://x/2" && time == 1));
+
+            Assert.Equal(zip, File.ReadAllBytes(path));
+            Assert.Equal(new[] { "https://x/1", "https://x/2", "https://x/2", "https://x/3", "https://x/4" }, asked);
+        }
+
+        [Fact]
+        public async Task Download_InParts_AFailedPartKeepsTheEarlierOnesAndTheNextTryStartsThere()
+        {
+            byte[] zip = Bytes(1000);
+            (CatalogEntry entry, Dictionary<string, byte[]> served) = SplitEntry(zip, 300);
+            List<string> asked = new List<string>();
+
+            CatalogDownloadInterruptedException stopped = await Assert.ThrowsAsync<CatalogDownloadInterruptedException>(() =>
+                CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, asked, (url, time) => url == "https://x/3")));
+
+            Assert.Equal(3, stopped.Part);
+            Assert.Equal(4, stopped.Total);
+            Assert.Equal(2, stopped.Saved);
+            Assert.Equal(new[] { "001.part", "002.part" }, Directory.GetFiles(CatalogInstaller.PartsFolder(entry, Work)).Select(Path.GetFileName).OrderBy(x => x));
+
+            asked.Clear();
+            string path = await CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, asked));
+
+            Assert.Equal(new[] { "https://x/3", "https://x/4" }, asked);
+            Assert.Equal(zip, File.ReadAllBytes(path));
+            Assert.False(Directory.Exists(CatalogInstaller.PartsFolder(entry, Work)));
+        }
+
+        [Fact]
+        public async Task Download_InParts_ASavedPartThatChangedOnDiskIsFetchedAgain()
+        {
+            byte[] zip = Bytes(1000);
+            (CatalogEntry entry, Dictionary<string, byte[]> served) = SplitEntry(zip, 300);
+            await Assert.ThrowsAsync<CatalogDownloadInterruptedException>(() =>
+                CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, new List<string>(), (url, time) => url == "https://x/3")));
+            File.WriteAllBytes(Path.Combine(CatalogInstaller.PartsFolder(entry, Work), "002.part"), new byte[300]);
+            List<string> asked = new List<string>();
+
+            string path = await CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, asked));
+
+            Assert.Equal(new[] { "https://x/2", "https://x/3", "https://x/4" }, asked);
+            Assert.Equal(zip, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public async Task Download_InParts_GivingUpDeletesTheSavedParts()
+        {
+            byte[] zip = Bytes(1000);
+            (CatalogEntry entry, Dictionary<string, byte[]> served) = SplitEntry(zip, 300);
+            await Assert.ThrowsAsync<CatalogDownloadInterruptedException>(() =>
+                CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, new List<string>(), (url, time) => url == "https://x/2")));
+
+            CatalogInstaller.DiscardParts(entry, Work);
+
+            Assert.False(Directory.Exists(CatalogInstaller.PartsFolder(entry, Work)));
+        }
+
+        [Fact]
+        public async Task Download_InParts_AWrongWholeChecksumIsRefusedAndNothingIsKept()
+        {
+            byte[] zip = Bytes(1000);
+            (CatalogEntry entry, Dictionary<string, byte[]> served) = SplitEntry(zip, 300);
+            entry.Sha256 = new string('a', 64);
+
+            await Assert.ThrowsAsync<CatalogInstallException>(() => CatalogInstaller.DownloadAsync(entry, "9.9.9", Work, null, CancellationToken.None, Serve(served, new List<string>())));
+
+            Assert.False(Directory.Exists(CatalogInstaller.PartsFolder(entry, Work)));
+            Assert.Empty(Directory.GetFiles(Work));
         }
     }
 }

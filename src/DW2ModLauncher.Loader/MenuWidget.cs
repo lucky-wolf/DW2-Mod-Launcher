@@ -19,7 +19,17 @@ namespace DW2ModLauncher.Loader
         const string ModsButtonName = ModsPrefix + "Button";
         const string SeedButtonName = ModsPrefix + "SeedButton";
         const string ModsCloseName = ModsPrefix + "Close";
+        const string ModsCloseAllName = ModsPrefix + "CloseAll";
+        const string ModsBackName = ModsPrefix + "Back";
+        // A click this soon after a dialog opens is the one that opened it (or the one that closed the dialog under it), not the player's
+        // next: it must not press a button of the new dialog (a Close under the cursor would leave the whole menu).
+        const long ClickGuardMs = 250;
         const string ModsItemPrefix = ModsPrefix + "Item_";
+        const string LauncherLabel = "DW2 Mod Launcher";
+        const string CopiedLabelName = ModsPrefix + "CopiedLabel";
+        // the "Copied to clipboard" note on the launcher's dialogs holds, then fades out
+        const long NoteHoldMs = 600;
+        const long NoteFadeMs = 1000;
         const long CopiedMs = 2000;
 
         static MenuGame _m;
@@ -33,6 +43,9 @@ namespace DW2ModLauncher.Loader
         static string _seedText;
         static long _copiedAt;
         static float _grownFor;
+        // what clicking the text of the launcher dialog (loaded mods / game data) copies, and when it was last copied
+        static string _aboutCopyText;
+        static long _aboutCopiedAt;
 
         // Called every frame from the Update postfix; cheap unless the Game Menu is up.
         static void MenuTick(int screenWidth, int screenHeight)
@@ -41,6 +54,8 @@ namespace DW2ModLauncher.Loader
             try
             {
                 if (_m == null) _m = MenuGame.Bind(_g);
+                _m.TickCopyOverlay();
+                JoinEscapeStack();
                 if (ModMenu.TakeShowRequest() && _g.GameMenuPanel.GetStatic() is object open && _g.Visible.Get<bool>(open) && _dialog == null)
                 {
                     OpenDialog();
@@ -52,7 +67,10 @@ namespace DW2ModLauncher.Loader
                 if (!_launcherEntryAdded)
                 {
                     _launcherEntryAdded = true;
-                    ModMenu.Registry.Add(MenuRegistry.LauncherId, "DW2 Mod Launcher", OpenStatusFromMenu);
+                    // the launcher's own group: Starting Mods (what built this game) and Current Mods (what is loaded now)
+                    ModMenu.Registry.AddGroup(MenuRegistry.LauncherId, LauncherLabel);
+                    ModMenu.Registry.AddChild(MenuRegistry.LauncherId, MenuRegistry.LauncherId + ".starting", StatusStrings.Get("WidgetMenuStartingMods"), OpenGameData);
+                    ModMenu.Registry.AddChild(MenuRegistry.LauncherId, MenuRegistry.LauncherId + ".current", StatusStrings.Get("WidgetMenuCurrentMods"), OpenStatusFromMenu);
                 }
 
                 object panel = _g.GameMenuPanel.GetStatic();
@@ -123,8 +141,68 @@ namespace DW2ModLauncher.Loader
             }
         }
 
+        static long _dialogOpenedAt;
+
+        // Escape goes up one level, using the Escape stack Settings Keeper offers as a live channel (its contract: Action<string name,
+        // Func<bool> isOpen, Action close>, v1). Settings Keeper loads after the loader starts, so it is asked for until it is there; without it
+        // Escape does what it always did (it closes the Game Menu, and the dialogs with it).
+        const string EscapeChannel = "settings-keeper.escape-stack";
+        static bool _escapeJoined;
+        static long _escapeAskedAt;
+
+        static void JoinEscapeStack()
+        {
+            if (_escapeJoined) return;
+            long now = Environment.TickCount64;
+            if (now - _escapeAskedAt < 1000) return;
+            _escapeAskedAt = now;
+            if (LiveChannels.ProviderOf(EscapeChannel) == null) return;
+            if (LiveChannels.Get("DW2ModLauncher.Loader", EscapeChannel, 1, typeof(Action<string, Func<bool>, Action>)) is Action<string, Func<bool>, Action> register)
+            {
+                register("mod-launcher.menu", () => _dialog != null || (_m != null && _m.AboutIsUp), EscapeBack);
+                register("mod-launcher.status", () => _expanded, EscapeStatusBack);
+                _escapeJoined = true;
+                _log("OK mods menu: Escape goes back one level in the menu dialogs and the status widget (Settings Keeper's Escape stack).");
+            }
+        }
+
+        // The status widget (the line at the lower left): the open mod's details first, then the list itself.
+        static void EscapeStatusBack()
+        {
+            if (_selectedId != null) _selectedId = null;
+            else _expanded = false;
+            _shownRevision = -1;
+        }
+
+        // One level up: a list goes back to the launcher dialog, a group's dialog to the Mods dialog, the Mods dialog to the Game Menu.
+        static void EscapeBack()
+        {
+            try
+            {
+                if (_m.AboutIsUp)
+                {
+                    OnAboutClose(null, null);
+                }
+                else if (_dialog != null && _groupShown != null)
+                {
+                    OpenDialog(null, null, instant: true);
+                }
+                else
+                {
+                    CloseDialog();
+                }
+            }
+            catch (Exception ex)
+            {
+                _log("ERROR mods menu: Escape could not go back: " + ex);
+            }
+        }
+
         static void OnMenuClick(string name)
         {
+            bool guarded = Environment.TickCount64 - _dialogOpenedAt < ClickGuardMs;
+            _log("INFO mods menu: click " + name + " (group " + (_groupShown ?? "none") + (guarded ? ", ignored: the dialog just opened" : "") + ")");
+            if (guarded) return;
             if (name == ModsButtonName)
             {
                 OpenDialog();
@@ -132,6 +210,17 @@ namespace DW2ModLauncher.Loader
             else if (name == SeedButtonName)
             {
                 CopySeed();
+            }
+            else if (name == ModsCloseAllName)
+            {
+                // Close on the launcher's own dialog ends the whole stack: back to the game
+                CloseDialog();
+                ReturnToGame();
+            }
+            else if (name == ModsBackName)
+            {
+                // Back is one step up: from a group's dialog to the Mods dialog
+                OpenDialog();
             }
             else if (name == ModsCloseName || name.EndsWith("_Close", StringComparison.Ordinal))
             {
@@ -177,20 +266,71 @@ namespace DW2ModLauncher.Loader
             }
         }
 
+        // Clicking the text of the launcher dialog puts the whole list (not just the lines that fit) on the clipboard; the dialog shows a note that fades.
+        static void CopyAboutText()
+        {
+            if (string.IsNullOrEmpty(_aboutCopyText)) return;
+            if (Clipboard.SetText(_aboutCopyText))
+            {
+                _aboutCopiedAt = Environment.TickCount64;
+            }
+            else
+            {
+                _log("WARN mods menu: could not copy the dialog text to the clipboard.");
+            }
+        }
+
+        // The yellow "Copied to clipboard" note: bare text in the middle of the screen, whoever copied. Fully shown for NoteHoldMs after
+        // copiedAt, then fading out; removed when done. The control is made on first use. Called every frame by whatever has something copyable up.
+        static void UpdateCopiedNote(ref object note, string name, long copiedAt, float layer)
+        {
+            Game g = _g;
+            if (note == null)
+            {
+                note = _m.NewButton(name, "");
+                _m.UseHeaderFont(note);
+                g.Layer.Set(note, layer);
+                g.ShowTexture.Set(note, false);
+                g.ShowTextureHovered.Set(note, false);
+                g.ForeColor.Set(note, g.Yellow);
+            }
+            long age = copiedAt == 0 ? long.MaxValue : Environment.TickCount64 - copiedAt;
+            if (age >= NoteHoldMs + NoteFadeMs)
+            {
+                g.Visible.Set(note, false);
+                EnsureAbsent(note);
+                return;
+            }
+            float alpha = age <= NoteHoldMs ? 1f : 1f - (age - NoteHoldMs) / (float)NoteFadeMs;
+            string text = StatusStrings.Get("WidgetMenuCopied");
+            // The game's own brief-message place and font (the "Distance ruler active" hint): Header, bold, yellow, centered, a tenth of the way
+            // down. The control is the whole screen wide so the phrase never wraps.
+            if (!string.Equals((string)g.Text.Get(note), text, StringComparison.Ordinal)) g.Text.Set(note, text);
+            int screenWidth = _m.ScreenWidth(), screenHeight = _m.ScreenHeight();
+            float h = screenHeight * 0.08f;
+            g.SetSizeAndPosition.Invoke(note, new object[] { g.Vec2(screenWidth, h), g.Vec2(0f, screenHeight * 0.09f) });
+            // set both so the game's own opacity easing leaves it where it is
+            _m.SetOpacity(note, alpha);
+            g.Visible.Set(note, true);
+            EnsurePresent(note);
+        }
+
         // the group whose dialog is up (null: the top-level Mods dialog)
         static string _groupShown;
 
         static void OpenDialog() => OpenDialog(null, null);
 
-        static void OpenDialog(string group, string groupLabel)
+        static void OpenDialog(string group, string groupLabel, bool instant = false)
         {
             CloseDialog();
             _groupShown = group;
             _menuShown = ModMenu.Registry.Snapshot(group);
             _dialog = _m.BuildDialog(_menuShown, group == null ? StatusStrings.Get("WidgetMenuHeader") : groupLabel.ToUpperInvariant(),
-                StatusStrings.Get(group == null ? "WidgetMenuClose" : "WidgetMenuBack"));
+                StatusStrings.Get(group == null ? "WidgetMenuClose" : "WidgetMenuBack"), group != null,
+                group == MenuRegistry.LauncherId ? StatusStrings.Get("WidgetMenuClose") : null);
             _g.AddCustomControl.Invoke(null, new[] { _dialog });
-            _m.ShowCentered(_dialog, _m.ScreenWidth(), _m.ScreenHeight());
+            _dialogOpenedAt = Environment.TickCount64;
+            _m.ShowCentered(_dialog, _m.ScreenWidth(), _m.ScreenHeight(), instant);
         }
 
         static void CloseDialog()
@@ -215,18 +355,25 @@ namespace DW2ModLauncher.Loader
                 // the same list, in the same order, that GameState.ModManifest stamps into saved games
                 List<ModStatusSnapshot> mods = ModStatus.Registry.Snapshot();
                 int shown = _m.AboutModLines(mods.Count, _m.ScreenHeight());
+                var allLines = new System.Text.StringBuilder();
                 var lines = new System.Text.StringBuilder();
-                for (int i = 0; i < Math.Min(shown, mods.Count); i++)
+                for (int i = 0; i < mods.Count; i++)
                 {
                     ModStatusSnapshot mod = mods[i];
+                    var line = new System.Text.StringBuilder();
+                    line.Append(i + 1).Append(". ").Append(mod.Name).Append("  ").Append(mod.Version ?? "?");
+                    if (mod.LoadError != null) line.Append("  ").Append(StatusStrings.Get("WidgetFailedToLoad", ("Problem", mod.LoadError)));
+                    if (i > 0) allLines.Append('\n');
+                    allLines.Append(line);
+                    if (i >= shown) continue;
                     if (i > 0) lines.Append('\n');
-                    lines.Append(i + 1).Append(". ").Append(mod.Name).Append("  ").Append(mod.Version ?? "?");
-                    if (mod.LoadError != null) lines.Append("  ").Append(StatusStrings.Get("WidgetFailedToLoad", ("Problem", mod.LoadError)));
+                    lines.Append(line);
                 }
+                _aboutCopyText = StatusStrings.Get("WidgetAbout", ("Version", version), ("Loaded", mods.Count), ("Mods", allLines.ToString()));
                 if (shown < mods.Count) lines.Append('\n').Append(StatusStrings.Get("WidgetMoreMods", ("Count", mods.Count - shown)).Trim());
                 string text = StatusStrings.Get("WidgetAbout", ("Version", version), ("Loaded", mods.Count), ("Mods", lines.ToString()));
-                _m.ShowAbout("DW2 MOD LAUNCHER", text, _m.ScreenWidth(), _m.ScreenHeight(), Math.Min(shown, mods.Count), nameof(OnAboutClose),
-                    StatusStrings.Get("WidgetGameDataButton"), nameof(OnGameDataOpen));
+                _m.ShowAbout(StatusStrings.Get("WidgetMenuCurrentMods").ToUpperInvariant(), text, _m.ScreenWidth(), _m.ScreenHeight(), Math.Min(shown, mods.Count), nameof(OnAboutClose),
+                    _aboutCopyText == null ? null : StatusStrings.Get("WidgetMenuCopy"), nameof(OnAboutCopy));
             }
             catch (Exception ex)
             {
@@ -243,6 +390,7 @@ namespace DW2ModLauncher.Loader
                 string stored = GameState.CreatedWith(out bool gameReady);
                 string text;
                 int shownLines = 1;
+                _aboutCopyText = null;
                 if (!gameReady)
                 {
                     text = StatusStrings.Get("WidgetCreatedWithNoGame");
@@ -274,9 +422,11 @@ namespace DW2ModLauncher.Loader
                     }
                     if (shownLines < rows.Count) lines.Append('\n').Append(StatusStrings.Get("WidgetMoreMods", ("Count", rows.Count - shownLines)).Trim());
                     text = StatusStrings.Get("WidgetCreatedWith", ("Count", rows.Count), ("Mods", lines.ToString()));
+                    _aboutCopyText = StatusStrings.Get("WidgetCreatedWith", ("Count", rows.Count), ("Mods", string.Join("\n", rows)));
                     shownLines = Math.Min(shownLines, rows.Count);
                 }
-                _m.ShowAbout("DW2 MOD LAUNCHER", text, _m.ScreenWidth(), _m.ScreenHeight(), shownLines, nameof(OnGameDataClose));
+                _m.ShowAbout(StatusStrings.Get("WidgetMenuStartingMods").ToUpperInvariant(), text, _m.ScreenWidth(), _m.ScreenHeight(), shownLines, nameof(OnAboutClose),
+                    _aboutCopyText == null ? null : StatusStrings.Get("WidgetMenuCopy"), nameof(OnAboutCopy));
             }
             catch (Exception ex)
             {
@@ -284,43 +434,31 @@ namespace DW2ModLauncher.Loader
             }
         }
 
-        static void OnGameDataOpen(object sender, object args)
-        {
-            try
-            {
-                _m?.HideAbout();
-                OpenGameData();
-            }
-            catch (Exception ex)
-            {
-                _log("ERROR mods menu: could not open the game data dialog: " + ex);
-            }
-        }
-
-        static void OnGameDataClose(object sender, object args)
-        {
-            try
-            {
-                _m?.HideAbout();
-                OpenStatusFromMenu();
-            }
-            catch (Exception ex)
-            {
-                _log("ERROR mods menu: could not return to the launcher dialog: " + ex);
-            }
-        }
-
-        // Ok goes back to the Mods dialog, like any mod's own dialog does (ModMenu.Show).
+        // Back closes the list and shows the launcher's own dialog (Starting Mods / Current Mods) again, at once and without the fade-in, so
+        // the screen does not flash; the click guard stops the same click from pressing a button of the dialog that appears.
         static void OnAboutClose(object sender, object args)
         {
             try
             {
                 _m?.HideAbout();
-                OpenDialog();
+                OpenDialog(MenuRegistry.LauncherId, LauncherLabel, instant: true);
             }
             catch (Exception ex)
             {
-                _log("ERROR mods menu: could not return to the Mods dialog: " + ex);
+                _log("ERROR mods menu: could not close the launcher dialog: " + ex);
+            }
+        }
+
+        // The Copy button: the list goes on the clipboard and the dialog stays up (the dialog's own buttons are the ones it accepts clicks on).
+        static void OnAboutCopy(object sender, object args)
+        {
+            try
+            {
+                CopyAboutText();
+            }
+            catch (Exception ex)
+            {
+                _log("ERROR mods menu: could not copy the dialog text: " + ex);
             }
         }
 
@@ -360,6 +498,9 @@ namespace DW2ModLauncher.Loader
             MethodInfo _showMessage, _hideMessage;
             ConstructorInfo _buttonData;
             Slot _messageDialog, _controls;
+            Slot _btnOpacity, _btnTargetOpacity;
+            object _copiedLabel;
+            bool _copyOverlayUp;
 
             public static MenuGame Bind(Game g)
             {
@@ -419,6 +560,8 @@ namespace DW2ModLauncher.Loader
                 Type controller = g.Controller;
                 m._messageDialog = Slot.Find(controller, "MessageDialog", Stat);
                 m._controls = Slot.Find(g.Button, "Controls", Inst);
+                m._btnOpacity = Slot.Find(g.Button, "Opacity", Inst);
+                m._btnTargetOpacity = Slot.Find(g.Button, "TargetOpacity", Inst);
                 m._hideMessage = controller.GetMethod("HideMessageDialog", Stat, null, Type.EmptyTypes, null) ?? throw new MissingMethodException("HideMessageDialog");
                 foreach (MethodInfo mi in controller.GetMethods(Stat))
                 {
@@ -464,7 +607,7 @@ namespace DW2ModLauncher.Loader
             }
 
             // A Settings-style dialog: header, one full-width button per entry (greyed out when disabled), then Close.
-            public object BuildDialog(List<MenuEntrySnapshot> entries, string header, string closeText)
+            public object BuildDialog(List<MenuEntrySnapshot> entries, string header, string closeText, bool isBack, string closeAllText = null)
             {
                 Game g = _game;
                 object d = Activator.CreateInstance(_dialogType);
@@ -500,21 +643,28 @@ namespace DW2ModLauncher.Loader
                     y += rowHeight + gap;
                 }
                 y += gap * 4f;
-                object close = NewButton(ModsCloseName, closeText);
+                object close = NewButton(isBack ? ModsBackName : ModsCloseName, closeText);
                 g.SetSizeAndPosition.Invoke(close, new object[] { innerSize, g.Vec2(x, y) });
                 AddControl.Invoke(d, new[] { close });
                 y += rowHeight + gap;
+                if (closeAllText != null)
+                {
+                    object closeAll = NewButton(ModsCloseAllName, closeAllText);
+                    g.SetSizeAndPosition.Invoke(closeAll, new object[] { innerSize, g.Vec2(x, y) });
+                    AddControl.Invoke(d, new[] { closeAll });
+                    y += rowHeight + gap;
+                }
 
                 float height = y + _padTop.Get<float>(d) + margin * 2f + Scaled(10f);
                 g.SetSizeAndPosition.Invoke(d, new object[] { g.Vec2(width, height), g.Vec2(0f, 0f) });
                 return d;
             }
 
-            public void ShowCentered(object dialog, int screenWidth, int screenHeight)
+            public void ShowCentered(object dialog, int screenWidth, int screenHeight, bool instant = false)
             {
                 object size = _game.Size.Get(dialog);
                 _opacitySpeed.Set(dialog, 8f);
-                _opacity.Set(dialog, 0f);
+                _opacity.Set(dialog, instant ? 1f : 0f);
                 _targetOpacity.Set(dialog, 1f);
                 _showCentered.Invoke(dialog, new object[] { screenWidth, screenHeight, size });
             }
@@ -537,7 +687,7 @@ namespace DW2ModLauncher.Loader
             {
                 Game g = _game;
                 Delegate close = Delegate.CreateDelegate(_clickType, typeof(StatusWidget).GetMethod(okHandler, BindingFlags.NonPublic | BindingFlags.Static));
-                object ok = _buttonData.Invoke(new object[] { "", "Ok", close, null });
+                object ok = _buttonData.Invoke(new object[] { "", StatusStrings.Get("WidgetMenuBack"), close, null });
                 object second = null;
                 if (secondLabel != null)
                 {
@@ -549,6 +699,45 @@ namespace DW2ModLauncher.Loader
                 object dialog = _messageDialog.GetStatic();
                 g.Layer.Set(dialog, 22600f);
                 RaiseChildren(dialog, 22600f);
+                _aboutCopiedAt = 0;
+                _aboutShown = true;
+                _copyOverlayUp = !string.IsNullOrEmpty(_aboutCopyText);
+            }
+
+            // Every frame while the launcher dialog is up: its yellow "Copied to clipboard" note (the Copy button is the dialog's own
+            // second button). The note is taken away when the dialog closes.
+            public void TickCopyOverlay()
+            {
+                if (!_copyOverlayUp) return;
+                object dialog = _messageDialog.GetStatic();
+                if (dialog == null || !_visible.Get<bool>(dialog))
+                {
+                    HideCopyOverlay();
+                    return;
+                }
+                UpdateCopiedNote(ref _copiedLabel, CopiedLabelName, _aboutCopiedAt, 23003f);
+            }
+
+            // the game's brief-message look: Header font, bold, centered (UseBoldFont is a field of DWButton, the font size is set by Initialize)
+            public void UseHeaderFont(object button)
+            {
+                Game g = _game;
+                object header = Enum.Parse(g.Initialize.GetParameters()[0].ParameterType, "Header");
+                g.Initialize.Invoke(button, new object[] { header, header, null });
+                Slot.Find(g.Button, "UseBoldFont", Inst).Set(button, true);
+                g.TextAlignment.Set(button, Enum.Parse(g.TextAlignment.Type, "Center"));
+            }
+
+            public void SetOpacity(object control, float alpha)
+            {
+                _btnOpacity.Set(control, alpha);
+                _btnTargetOpacity.Set(control, alpha);
+            }
+
+            void HideCopyOverlay()
+            {
+                _copyOverlayUp = false;
+                if (_copiedLabel != null) EnsureAbsent(_copiedLabel);
             }
 
             // Presses the Game Menu's own Return to Game button, which hides the menu and resumes the game the way the game does.
@@ -559,7 +748,17 @@ namespace DW2ModLauncher.Loader
                 if (button != null && _game.ClickEvent.Get(button) is Delegate click) click.DynamicInvoke(button, null);
             }
 
-            public void HideAbout() => _hideMessage.Invoke(null, null);
+            // whether the launcher's list dialog (the game's message dialog) is the one showing
+            public bool AboutIsUp => _aboutShown && _messageDialog.GetStatic() is object d && _visible.Get<bool>(d);
+
+            bool _aboutShown;
+
+            public void HideAbout()
+            {
+                _aboutShown = false;
+                HideCopyOverlay();
+                _hideMessage.Invoke(null, null);
+            }
 
             void RaiseChildren(object parent, float layer)
             {

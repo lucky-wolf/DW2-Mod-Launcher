@@ -20,6 +20,30 @@ namespace DW2ModLauncher.Core.Services.Catalog
     }
 
     /// <summary>
+    /// A part of a zip released in parts could not be downloaded, even after a second try. The parts before it are kept in <see cref="CatalogInstaller.PartsFolder"/>;
+    /// downloading the entry again continues at this part, and <see cref="CatalogInstaller.DiscardParts"/> deletes them when the player gives up.
+    /// </summary>
+    public class CatalogDownloadInterruptedException : CatalogInstallException
+    {
+        /// <summary>The part that failed, counting from 1.</summary>
+        public int Part { get; }
+        public int Total { get; }
+        /// <summary>How many parts are saved.</summary>
+        public int Saved { get; }
+        /// <summary>Why it failed.</summary>
+        public string Problem { get; }
+
+        public CatalogDownloadInterruptedException(int part, int total, int saved, string problem)
+            : base("Part " + part + " of " + total + " could not be downloaded: " + problem + " (" + saved + " saved; trying again continues from this part.)")
+        {
+            Part = part;
+            Total = total;
+            Saved = saved;
+            Problem = problem;
+        }
+    }
+
+    /// <summary>
     /// Downloads a catalog entry's zip, checks it against the index (size and SHA-256), and installs it into the game's mods folder.
     /// Nothing in the mods folder changes until the zip has been downloaded, verified, unpacked and found to be a mod.
     /// </summary>
@@ -28,43 +52,182 @@ namespace DW2ModLauncher.Core.Services.Catalog
         /// <summary>Folders in the mods folder that start with this are the launcher's own work areas (a mod being installed): the mod scanner never lists them.</summary>
         public const string WorkPrefix = ".dw2ml-";
 
-        /// <summary>Downloads the entry's zip into <paramref name="workDir"/> and returns its path. Throws <see cref="CatalogInstallException"/> if the launcher is too old for the mod or the file does not match the index.</summary>
-        public static async Task<string> DownloadAsync(CatalogEntry entry, string launcherVersion, string workDir, IProgress<UpdateProgress> progress, CancellationToken token)
+        /// <summary>Runs <paramref name="consume"/> on the bytes served at <paramref name="url"/>. Behind a delegate so tests need no network.</summary>
+        public delegate Task Fetcher(string url, Func<Stream, Task> consume, CancellationToken token);
+
+        private static async Task HttpFetch(string url, Func<Stream, Task> consume, CancellationToken token)
+        {
+            using (HttpResponseMessage response = await UpdateChecker.Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token))
+            {
+                response.EnsureSuccessStatusCode();
+                using (Stream source = await response.Content.ReadAsStreamAsync(token)) await consume(source);
+            }
+        }
+
+        /// <summary>Where the parts of an entry's zip are kept while it downloads; a failed download leaves the finished parts here so the next try continues.</summary>
+        public static string PartsFolder(CatalogEntry entry, string workDir)
+        {
+            return Path.Combine(workDir, entry.Id + "-" + entry.Version + ".parts");
+        }
+
+        /// <summary>Deletes what a download of this entry left behind (its saved parts).</summary>
+        public static void DiscardParts(CatalogEntry entry, string workDir)
+        {
+            string folder = PartsFolder(entry, workDir);
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+
+        /// <summary>
+        /// Downloads the entry's zip into <paramref name="workDir"/> and returns its path. Throws <see cref="CatalogInstallException"/> if the launcher is too old for the mod or the file does not match the index.
+        /// A zip released in parts is fetched part by part into <see cref="PartsFolder"/>; a part that fails is tried once more, and if it still fails the parts already fetched stay and
+        /// <see cref="CatalogDownloadInterruptedException"/> is thrown, so a later call starts at the failed part. The parts are joined and the whole zip checked against the index.
+        /// </summary>
+        public static async Task<string> DownloadAsync(CatalogEntry entry, string launcherVersion, string workDir, IProgress<UpdateProgress> progress, CancellationToken token, Fetcher fetch = null)
         {
             if (entry.MinLauncherVersion != null && UpdateChecker.IsNewer(entry.MinLauncherVersion, launcherVersion))
                 throw new CatalogInstallException("This mod needs launcher version " + entry.MinLauncherVersion + " or newer; this is " + launcherVersion + ".");
             Directory.CreateDirectory(workDir);
+            fetch = fetch ?? HttpFetch;
             string zip = Path.Combine(workDir, entry.Id + "-" + entry.Version + ".zip");
             try
             {
-                string hash;
-                long done = 0;
-                using (HttpResponseMessage response = await UpdateChecker.Client.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token))
+                if (entry.Parts.Count == 0)
                 {
-                    response.EnsureSuccessStatusCode();
-                    using (Stream source = await response.Content.ReadAsStreamAsync(token))
-                    using (FileStream target = File.Create(zip))
-                    using (IncrementalHash sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-                    {
-                        byte[] buffer = new byte[81920];
-                        int read;
-                        while ((read = await source.ReadAsync(buffer, 0, buffer.Length, token)) > 0)
-                        {
-                            await target.WriteAsync(buffer, 0, read, token);
-                            sha.AppendData(buffer, 0, read);
-                            done += read;
-                            progress?.Report(new UpdateProgress { Done = done, Total = entry.Size });
-                        }
-                        hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
-                    }
+                    (long size, string hash) = await DownloadFileAsync(fetch, entry.DownloadUrl, zip, 0, entry.Size, progress, token);
+                    Verify(entry, size, hash);
                 }
-                Verify(entry, done, hash);
+                else
+                {
+                    await DownloadPartsAsync(entry, workDir, progress, token, fetch);
+                    JoinParts(entry, workDir, zip);
+                }
                 return zip;
             }
             catch
             {
                 if (File.Exists(zip)) File.Delete(zip);
                 throw;
+            }
+        }
+
+        private static async Task<(long Size, string Sha256)> DownloadFileAsync(Fetcher fetch, string url, string path, long alreadyDone, long total, IProgress<UpdateProgress> progress, CancellationToken token)
+        {
+            long done = 0;
+            string hash = null;
+            await fetch(url, async source =>
+            {
+                using (FileStream target = File.Create(path))
+                using (IncrementalHash sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    byte[] buffer = new byte[81920];
+                    int read;
+                    while ((read = await source.ReadAsync(buffer, 0, buffer.Length, token)) > 0)
+                    {
+                        await target.WriteAsync(buffer, 0, read, token);
+                        sha.AppendData(buffer, 0, read);
+                        done += read;
+                        progress?.Report(new UpdateProgress { Done = alreadyDone + done, Total = total });
+                    }
+                    hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                }
+            }, token);
+            return (done, hash);
+        }
+
+        private static string PartPath(string folder, int index) { return Path.Combine(folder, (index + 1).ToString("000", System.Globalization.CultureInfo.InvariantCulture) + ".part"); }
+
+        /// <summary>Whether a part kept from an earlier try is whole: right size, right hash. Checked again rather than trusted, since the file sat on disk between tries.</summary>
+        private static bool PartIsIntact(string path, CatalogPart part)
+        {
+            if (new FileInfo(path).Length != part.Size) return false;
+            using (FileStream stream = File.OpenRead(path))
+                return string.Equals(Convert.ToHexString(SHA256.HashData(stream)), part.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task DownloadPartsAsync(CatalogEntry entry, string workDir, IProgress<UpdateProgress> progress, CancellationToken token, Fetcher fetch)
+        {
+            string folder = PartsFolder(entry, workDir);
+            Directory.CreateDirectory(folder);
+            long finished = 0;
+            for (int i = 0; i < entry.Parts.Count; i++)
+            {
+                CatalogPart part = entry.Parts[i];
+                string path = PartPath(folder, i);
+                if (File.Exists(path))
+                {
+                    if (PartIsIntact(path, part))
+                    {
+                        finished += part.Size;
+                        progress?.Report(new UpdateProgress { Done = finished, Total = entry.Size });
+                        continue;
+                    }
+                    Diagnostics.Logger.Log("Catalog", "Saved part " + (i + 1) + " of " + entry.Id + " " + entry.Version + " is not whole; fetching it again.");
+                    File.Delete(path);
+                }
+                string partial = path + ".partial";
+                string problem = null;
+                for (int attempt = 1; attempt <= 2; attempt++)
+                {
+                    try
+                    {
+                        (long size, string hash) = await DownloadFileAsync(fetch, part.Url, partial, finished, entry.Size, progress, token);
+                        if (size != part.Size) throw new CatalogInstallException("it is " + size + " bytes but the catalog says " + part.Size);
+                        if (!string.Equals(hash, part.Sha256, StringComparison.OrdinalIgnoreCase)) throw new CatalogInstallException("it does not match the catalog's checksum (got " + hash + ", expected " + part.Sha256 + ")");
+                        File.Move(partial, path, true);
+                        problem = null;
+                        break;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        if (File.Exists(partial)) File.Delete(partial);
+                        throw;
+                    }
+                    catch (Exception error) when (error is HttpRequestException || error is IOException || error is CatalogInstallException)
+                    {
+                        if (File.Exists(partial)) File.Delete(partial);
+                        problem = error.Message;
+                        Diagnostics.Logger.Log("Catalog", "Part " + (i + 1) + " of " + entry.Parts.Count + " of " + entry.Id + " " + entry.Version + ", try " + attempt + " of 2: " + error.Message);
+                    }
+                }
+                if (problem != null) throw new CatalogDownloadInterruptedException(i + 1, entry.Parts.Count, i, problem);
+                finished += part.Size;
+            }
+        }
+
+        /// <summary>Joins the saved parts into <paramref name="zip"/> (each is deleted once copied, to save disk) and checks the whole against the index. Success or failure, the parts are gone afterwards.</summary>
+        private static void JoinParts(CatalogEntry entry, string workDir, string zip)
+        {
+            string folder = PartsFolder(entry, workDir);
+            try
+            {
+                long size = 0;
+                string hash;
+                using (FileStream target = File.Create(zip))
+                using (IncrementalHash sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    byte[] buffer = new byte[81920];
+                    for (int i = 0; i < entry.Parts.Count; i++)
+                    {
+                        string path = PartPath(folder, i);
+                        using (FileStream source = File.OpenRead(path))
+                        {
+                            int read;
+                            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+                            {
+                                target.Write(buffer, 0, read);
+                                sha.AppendData(buffer, 0, read);
+                                size += read;
+                            }
+                        }
+                        File.Delete(path);
+                    }
+                    hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                }
+                Verify(entry, size, hash);
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
         }
 

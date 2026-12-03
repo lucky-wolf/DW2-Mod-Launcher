@@ -194,6 +194,52 @@ namespace DW2ModLauncher.Tests
             Assert.Equal(new[] { "+ new.txt", "- preview.png", "≠ data/x.xml" }, ReleasePackager.Differences(package.ZipPath, mod).OrderBy(x => x, StringComparer.Ordinal));
         }
 
+        [Fact]
+        public void Split_CutsAFileIntoOrderedPartsThatJoinBack_AndAnOverSizeZipIsSplitNotRefused()
+        {
+            Directory.CreateDirectory(root);
+            string file = Path.Combine(root, "big.zip");
+            byte[] data = Enumerable.Range(0, 2500).Select(i => (byte)(i * 7)).ToArray();
+            File.WriteAllBytes(file, data);
+
+            List<ReleasePart> parts = ReleasePackager.Split(file, 1000);
+
+            Assert.Equal(new[] { "big.zip.001", "big.zip.002", "big.zip.003" }, parts.Select(p => p.Name));
+            Assert.Equal(new long[] { 1000, 1000, 500 }, parts.Select(p => p.Size));
+            Assert.Equal(data, parts.SelectMany(p => File.ReadAllBytes(p.Path)).ToArray());
+            Assert.All(parts, p => Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p.Path))).ToLowerInvariant(), p.Sha256));
+        }
+
+        [Fact]
+        public void Split_ExactMultiple_MakesNoEmptyLastPart()
+        {
+            Directory.CreateDirectory(root);
+            string file = Path.Combine(root, "even.zip");
+            File.WriteAllBytes(file, new byte[2000]);
+
+            Assert.Equal(2, ReleasePackager.Split(file, 1000).Count);
+        }
+
+        [Fact]
+        public void Host_DownloadZip_JoinsThePartsOfASplitRelease()
+        {
+            FakeRunner runner = new FakeRunner();
+            string folder = Path.Combine(root, "dl");
+            runner.Answer = a =>
+            {
+                string pattern = a[Array.IndexOf(a, "--pattern") + 1];
+                if (pattern == "T.zip") return new ProcessResult { ExitCode = 1, Error = "no assets match the file pattern" };
+                File.WriteAllText(Path.Combine(folder, "T.zip.001"), "ab");
+                File.WriteAllText(Path.Combine(folder, "T.zip.002"), "cd");
+                return new ProcessResult();
+            };
+
+            string path = new GitHubReleaseHost(runner).DownloadZip("o/r", "T", folder);
+
+            Assert.Equal("abcd", File.ReadAllText(path));
+            Assert.Equal(new[] { "T.zip" }, Directory.GetFiles(folder).Select(Path.GetFileName));
+        }
+
         private class FakeRunner : IProcessRunner
         {
             public List<string[]> Calls { get; } = new List<string[]>();

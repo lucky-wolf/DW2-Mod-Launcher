@@ -58,6 +58,8 @@ namespace DW2ModLauncher.Loader
         static object _flyout;
         static bool _flyoutShown;
         static long _flyCopiedAt;
+        static object _flyNote;
+        const string FlyNoteName = ModsPrefix + "FlyoutCopiedNote";
         static readonly List<RowAction> _actions = new List<RowAction>();
         enum RowAction { Dismiss, Minimize, PreviousPage, NextPage }
         static int _page;
@@ -120,6 +122,16 @@ namespace DW2ModLauncher.Loader
                     foreach (object row in _rows) EnsureAbsent(row);
                 }
                 EnsurePresent(_line);
+
+                // the note over the flyout fades every frame, not on the slower refresh
+                if (_expanded && _flyoutShown && _flyCopiedAt != 0)
+                {
+                    UpdateCopiedNote(ref _flyNote, FlyNoteName, _flyCopiedAt, 23003f);
+                }
+                else if (_flyNote != null)
+                {
+                    EnsureAbsent(_flyNote);
+                }
 
                 MenuTick(screenWidth, screenHeight);
             }
@@ -240,10 +252,8 @@ namespace DW2ModLauncher.Loader
             float flyX = IndentX + width + g.Margin.Get<float>(_rows[0]) * 4f + 8f + 2f;
             float flyWidth = Math.Max(screenWidth * 0.2f, Math.Min(screenWidth * 0.5f, screenWidth - flyX - IndentX));
             object flyColor = selected.Level == StatusLevel.Error ? g.Bad : selected.Level == StatusLevel.Warn ? g.Warn : g.Dim;
-            // clicking the flyout copies its text; a first line says so for a couple of seconds
-            bool copied = _flyCopiedAt != 0 && Environment.TickCount64 - _flyCopiedAt < CopiedMs;
-            if (!copied) _flyCopiedAt = 0;
-            string flyText = (copied ? StatusStrings.Get("WidgetCopied") + "\n" : "") + StatusText.Block(selected);
+            // clicking the flyout copies its text; a note over it says so (UpdatePostfix draws it)
+            string flyText = StatusText.Block(selected);
             float flyTop = PlaceAboveEdge(_flyout, flyText, flyColor, flyWidth, 0f, selectedBottom, flyX);
             if (flyTop < 0f)
             {
@@ -376,7 +386,6 @@ namespace DW2ModLauncher.Loader
             if (Clipboard.SetText(StatusText.CopyText(selected)))
             {
                 _flyCopiedAt = Environment.TickCount64;
-                _shownRevision = -1;
             }
             else
             {
@@ -458,7 +467,7 @@ namespace DW2ModLauncher.Loader
             public Slot CustomControls, CustomControlLock;
             public MethodInfo Initialize, SetSizeAndPosition, AddCustomControl, RemoveCustomControl, Measure;
             public object FontSmall, AlignLeft;
-            public object Warn, Bad, DimLayer;
+            public object Warn, Bad, DimLayer, Yellow;
 
             // the game's current theme, read each time so a changed colour theme shows up without a restart
             public object Dim => _themeText.GetStatic();
@@ -528,6 +537,7 @@ namespace DW2ModLauncher.Loader
                 if (g.Measure == null) throw new MissingMethodException("DrawingHelper.MeasureStringDropShadowWordWrapWithSize(string, SpriteFont, float)");
 
                 g.Warn = g._color(240, 190, 80, 255);
+                g.Yellow = g._color(255, 255, 0, 255);
                 g.Bad = g._color(255, 90, 90, 255);
                 Type colors = types.GetType("DistantWorlds.Types.ColorHelper", throwOnError: true);
                 g._themeText = Slot.Find(colors, "ForeColor", Stat);

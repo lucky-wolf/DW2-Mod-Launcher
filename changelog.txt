@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 1.1.3 (2026-12-03)
+- Mods over 2 GB release in parts; downloads resume at the failed part
+- Click in-game mod lists and mod details to copy, with a fading note
+
 ## 1.1.2 (2026-12-02)
 - Fixed an edge case which couldn't properly record a non-conflict on watch-only harmony patches
 
