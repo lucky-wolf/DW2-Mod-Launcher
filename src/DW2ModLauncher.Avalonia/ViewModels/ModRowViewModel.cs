@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Avalonia.Media.Imaging;
 using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services;
+using DW2ModLauncher.Core.Services.Publishing;
 using DW2ModLauncher.Core.Services.Signing;
 
 namespace DW2ModLauncher.Avalonia.ViewModels
@@ -95,6 +96,21 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
         public System.Func<string, string> Strings { get; set; }
 
+        private int? unreleasedCount;
+        /// <summary>The "- " entries under Unreleased in the mod's changelog.txt (a local mod only); read once, re-read by <see cref="RefreshPublishState"/>.</summary>
+        private int UnreleasedCount
+        {
+            get
+            {
+                if (Mod.IsWorkshop) return 0;
+                if (unreleasedCount == null)
+                    unreleasedCount = ModChangelog.Entries(ModChangelog.UnreleasedText(Mod.ContentRoot ?? Mod.Folder)).Count;
+                return unreleasedCount.Value;
+            }
+        }
+        public bool HasUnreleasedCount { get { return UnreleasedCount > 0; } }
+        public string UnreleasedCountText { get { return "(" + UnreleasedCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"; } }
+
         /// <summary>Whether the player trusts a mod (the mod, and the key its files verify against, or null): the launcher's own trust test, read live.</summary>
         public System.Func<ModInfo, string, bool> TrustCheck { get; set; }
         /// <summary>The player trusted this mod. A record tied to a signing key holds only while the mod's files verify against that key (so a mod whose check is still running shows no mark yet).</summary>
@@ -179,6 +195,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Raise(nameof(GitHubDotCurrent));
             Raise(nameof(GitHubDotUnknown));
             Raise(nameof(GitHubDotTip));
+            unreleasedCount = null;
+            Raise(nameof(HasUnreleasedCount));
+            Raise(nameof(UnreleasedCountText));
             Raise(nameof(SignedGood));
             Raise(nameof(SignedGreen));
             Raise(nameof(SignedBad));
