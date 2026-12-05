@@ -1,4 +1,5 @@
 ## Unreleased
+- Complete Chinese translations for trust, signing and downloads
 
 ## 1.1.3 (2026-12-03)
 - Mods over 2 GB release in parts; downloads resume at the failed part
