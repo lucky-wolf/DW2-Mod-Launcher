@@ -155,14 +155,27 @@ namespace DW2ModLauncher.Core.Services.Publishing
             GhOrThrow("Deleting release " + tag + " in " + repo, "release", "delete", tag, "--repo", repo, "--yes", "--cleanup-tag");
         }
 
-        /// <summary>Downloads the release's zip into <paramref name="folder"/> and returns its path.</summary>
+        /// <summary>Downloads the release's zip into <paramref name="folder"/> and returns its path. A release whose zip was uploaded in parts is downloaded part by part and joined.</summary>
         public string DownloadZip(string repo, string tag, string folder)
         {
             CheckRepo(repo);
             Directory.CreateDirectory(folder);
             string name = tag + ".zip";
-            GhOrThrow("Downloading release " + tag + " from " + repo, "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", folder, "--clobber");
             string path = Path.Combine(folder, name);
+            ProcessResult whole = Gh("release", "download", tag, "--repo", repo, "--pattern", name, "--dir", folder, "--clobber");
+            if (whole.ExitCode != 0)
+            {
+                // gh says no asset matched when the zip is not there as one file; only then look for its parts. Any other failure is the answer.
+                if (Message(whole).IndexOf("no assets match", StringComparison.OrdinalIgnoreCase) < 0)
+                    throw new ReleaseHostException("Downloading release " + tag + " from " + repo + " failed: " + Message(whole));
+                GhOrThrow("Downloading the parts of release " + tag + " from " + repo, "release", "download", tag, "--repo", repo, "--pattern", name + ReleasePackager.PartPattern, "--dir", folder, "--clobber");
+                string[] parts = Directory.GetFiles(folder, name + ".*").Where(f => Regex.IsMatch(f, @"\.zip\.[0-9]{3}$")).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+                if (parts.Length == 0) throw new ReleaseHostException("Release " + tag + " in " + repo + " has no " + name + " and no parts of it.");
+                using (FileStream joined = File.Create(path))
+                    foreach (string part in parts)
+                        using (FileStream piece = File.OpenRead(part)) piece.CopyTo(joined);
+                foreach (string part in parts) File.Delete(part);
+            }
             if (!File.Exists(path)) throw new ReleaseHostException("Release " + tag + " in " + repo + " has no " + name + ".");
             return path;
         }

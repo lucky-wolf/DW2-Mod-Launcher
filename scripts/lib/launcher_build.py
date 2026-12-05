@@ -7,6 +7,7 @@ OS (the WinForms app it replaced has been removed).
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -142,7 +143,11 @@ def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = 
     """Restore, (unless validate is False) apply `dotnet format` and run the tests, build the launcher, and
     return the path of its executable. Each step is skipped when nothing it reads is newer than its output (see freshness)
     unless force is set. Then (unless sync_mod is False) brings the launcher's own Workshop item, the local mod folder
-    under the game's mods folder, in step with the repo (see mod_sync). dry_run prints the steps and builds nothing."""
+    under the game's mods folder, in step with the repo (see mod_sync). dry_run prints the steps and builds nothing.
+
+    Two independent build stages, each skipped when nothing it reads changed: the launcher (everything but the Loader project; the only
+    stage that needs the launcher closed) and the Loader DLL (built and copied into the launcher's Loader/ folder next to the exe; a
+    game holding the old copy blocks only the copy, which is reported)."""
     plan = ["dotnet restore"]
     if validate:
         plan.append("dotnet format (applied)")
@@ -153,21 +158,16 @@ def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = 
         output.notice(f"dry run - would build the {ui.name} launcher: " + " -> ".join(plan))
         return repo_root / Path(ui.project).parent / "bin" / config
 
-    # A game that has the Loader DLL (the copy in the launcher's output folder) loaded locks it. That is the only thing that needs the
-    # game closed (the tests look at no game), so with such a game open the Loader update is skipped and everything else is built and deployed.
-    game_open = game_holds_loader(repo_root)
-    if game_open:
-        output.notice("A running Distant Worlds 2 has this repo's Loader DLL loaded: the Loader DLL update is skipped; everything else is built")
-
     inputs = freshness.build_inputs(repo_root)
     stamp = repo_root / "temp" / f"validated-{config}.stamp"
     exe = executable_path(repo_root, ui, config)
-    # MSBuild is incremental: it leaves the exe and the Loader DLL copy untouched when their own inputs did not change, so their
-    # times say nothing about whether a build is due. A stamp written after each successful build does. The exe and Loader DLL
-    # must still exist (the Loader copy is not updated while the game holds it, so it is not required then). A build made with the
-    # game open skipped the Loader copy, so it has its own stamp and does not vouch for a build with the game closed.
-    required = [exe] if game_open else [exe, exe.parent / "Loader" / "DW2ModLauncher.Loader.dll"]
-    build_stamp = repo_root / "temp" / f"built-{config}{'-no-loader' if game_open else ''}.stamp"
+    loader_dir = repo_root / "src" / "DW2ModLauncher.Loader"
+    loader_built = loader_dir / "bin" / config / "net8.0" / "DW2ModLauncher.Loader.dll"
+    loader_deployed = exe.parent / "Loader" / "DW2ModLauncher.Loader.dll"
+    # MSBuild is incremental: it leaves its outputs untouched when their own inputs did not change, so their times say nothing about
+    # whether a build is due. A stamp written after each successful build does.
+    launcher_stamp = repo_root / "temp" / f"built-{config}.stamp"
+    loader_stamp = repo_root / "temp" / f"built-{config}-loader.stamp"
 
     # Format and tests only matter when a source changed since they last passed (the stamp is written when both succeeded).
     validate_reason = freshness.stale_reason([stamp], inputs) if validate else None
@@ -182,23 +182,39 @@ def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = 
         dotnet_checks.apply_dotnet_format(repo_root)
         output.ok("dotnet format")
         inputs = freshness.build_inputs(repo_root)  # format may have rewritten sources
+    restored = run_validate
 
-    # existence only (inputs=[]), then the stamp against the sources
-    build_reason = freshness.stale_reason(required, []) or freshness.stale_reason([build_stamp], inputs)
-    if force or build_reason is not None:
-        require_launcher_closed()  # only a build overwrites the launcher's exe, so a run with nothing to build does not need it closed
-        if not run_validate:
+    # Stage 1, the launcher: everything except the Loader project's own sources (a Loader-only edit never rebuilds, or needs closed, the launcher).
+    launcher_inputs = [p for p in inputs if loader_dir not in p.parents]
+    launcher_reason = freshness.stale_reason([exe], []) or freshness.stale_reason([launcher_stamp], launcher_inputs)
+    if force or launcher_reason is not None:
+        require_launcher_closed()  # only a build overwrites the launcher's exe
+        if not restored:
             output.step("restore")
             dotnet_checks.run_dotnet_restore(repo_root)
-        output.step(f"build ({ui.name}, {config})" + (f" ({build_reason})" if build_reason else " (forced)"))
-        build_args = ["dotnet", "build", ui.project, "-c", config, "--no-restore"]
-        if game_open:
-            build_args.append("-p:SkipLoaderCopy=true")
-        proc.run(repo_root, f"dotnet build {ui.project}", build_args)
+            restored = True
+        output.step(f"build ({ui.name}, {config})" + (f" ({launcher_reason})" if launcher_reason else " (forced)"))
+        # the Loader DLL is stage 2's business
+        proc.run(repo_root, f"dotnet build {ui.project}", ["dotnet", "build", ui.project, "-c", config, "--no-restore", "-p:SkipLoaderCopy=true"])
         output.ok("dotnet build")
-        freshness.touch(build_stamp)
+        freshness.touch(launcher_stamp)
     else:
-        output.info(f"{exe.name} is up to date (nothing is newer than the build output); not building")
+        output.info(f"{exe.name} is up to date (nothing it is built from is newer than the last build); not building")
+
+    # Stage 2, the Loader DLL: built when its sources changed or its output is missing, deployed unless a running game holds the old copy.
+    loader_reason = freshness.stale_reason([loader_stamp], inputs) or freshness.stale_reason([loader_built], [])
+    if force or loader_reason is not None:
+        if not restored:
+            output.step("restore")
+            dotnet_checks.run_dotnet_restore(repo_root)
+        output.step(f"build (Loader DLL, {config})" + (f" ({loader_reason})" if loader_reason else " (forced)"))
+        project = "src/DW2ModLauncher.Loader/DW2ModLauncher.Loader.csproj"
+        proc.run(repo_root, f"dotnet build {project}", ["dotnet", "build", project, "-c", config, "--no-restore"])
+        output.ok("dotnet build (Loader)")
+        freshness.touch(loader_stamp)
+    else:
+        output.info("Loader DLL is up to date (nothing it is built from is newer than the last build); not building")
+    deploy_loader(loader_built, loader_deployed)
 
     if run_validate:
         output.step("test")
@@ -209,24 +225,26 @@ def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = 
 
     if not exe.exists():
         output.fail(f"build succeeded but the executable is missing: {exe}")
-    if game_open:
-        _report_loader(repo_root, config, exe)
     if sync_mod:
         mod_sync.sync(repo_root, game_path)
     output.done(f"built {exe.relative_to(repo_root) if exe.is_relative_to(repo_root) else exe}")
     return exe
 
 
-def _report_loader(repo_root: Path, config: str, exe: Path) -> None:
-    """With the game open the deployed Loader DLL was not updated: say whether the freshly built one differs from it."""
-    built = repo_root / "src" / "DW2ModLauncher.Loader" / "bin" / config / "net8.0" / "DW2ModLauncher.Loader.dll"
-    deployed = exe.parent / "Loader" / "DW2ModLauncher.Loader.dll"
-    if not built.is_file() or not deployed.is_file():
-        output.warn(f"could not compare the Loader DLL ({built} / {deployed}): one of them is missing")
-    elif built.read_bytes() == deployed.read_bytes():
-        output.ok("Loader DLL unchanged, nothing was skipped")
-    else:
-        output.warn("the Loader DLL changed and was NOT deployed (the game has it loaded): close the game and build again to update it")
+def deploy_loader(built: Path, deployed: Path) -> None:
+    """Copy the built Loader DLL next to the launcher's exe when it differs from what is there. A running game that has the deployed
+    copy loaded locks it: that is reported (the new DLL is built, only the copy waits), not an error."""
+    if not built.is_file():
+        output.fail(f"the Loader DLL was not built: {built} is missing")
+    if deployed.is_file() and deployed.read_bytes() == built.read_bytes():
+        output.ok("Loader DLL deployed and unchanged")
+        return
+    if game_holds_loader():
+        output.warn("the Loader DLL changed and was NOT deployed (a running game has it loaded): close the game and run build.py again to update it")
+        return
+    deployed.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(built, deployed)
+    output.ok(f"Loader DLL deployed to {deployed.parent}")
 
 
 def add_arguments(parser) -> None:

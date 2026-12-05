@@ -27,10 +27,22 @@ namespace DW2ModLauncher.Core.Services.Publishing
         public string PreviewPath { get; set; }
         public string NotesPath { get; set; }
         public long Size { get; set; }
-        /// <summary>The files to upload: the zip, its checksum, the manifest and, when there is one, the preview.</summary>
+        /// <summary>The pieces the zip was cut into when it is over GitHub's limit for one file (in order), or empty when it is uploaded whole. Joined end to end they are exactly the zip.</summary>
+        public List<ReleasePart> Parts { get; } = new List<ReleasePart>();
+        /// <summary>The files to upload: the zip (or, when it is split, its parts), its checksum, the manifest and, when there is one, the preview.</summary>
         public List<string> Files { get; } = new List<string>();
         /// <summary>Things the author should know that did not stop the release (a preview left out).</summary>
         public List<string> Warnings { get; } = new List<string>();
+    }
+
+    /// <summary>One piece of a zip too big for one release file.</summary>
+    public class ReleasePart
+    {
+        public string Name { get; set; }
+        public string Path { get; set; }
+        public long Size { get; set; }
+        /// <summary>Lower-case hex SHA-256 of this piece alone.</summary>
+        public string Sha256 { get; set; }
     }
 
     /// <summary>
@@ -42,8 +54,14 @@ namespace DW2ModLauncher.Core.Services.Publishing
     public static class ReleasePackager
     {
         public const string HooksFile = HookFiles.ManifestFileName;
-        /// <summary>GitHub's limit for one release file.</summary>
-        public const long MaxAssetBytes = 2L * 1024 * 1024 * 1024;
+        /// <summary>The most one release file may hold: 2 GB (2,000,000,000 bytes). GitHub refuses 2 GiB itself ("size must be less than 2147483648", seen live) and took 2 GiB minus one, so this keeps a clear margin.</summary>
+        public const long MaxAssetBytes = 2_000_000_000L;
+        /// <summary>The size of each piece of a split zip: the same 2 GB, so a mod needs as few files as possible.</summary>
+        public const long PartBytes = MaxAssetBytes;
+        /// <summary>GitHub allows 1000 files in one release; the zip's own files (checksum, manifest, preview) count too.</summary>
+        public const int MaxParts = 900;
+        /// <summary>The first launcher that can install a release made of parts; the manifest of a split release says so, so an older launcher refuses it plainly.</summary>
+        public const string SplitMinLauncherVersion = "1.1.3";
         /// <summary>The launcher refuses a bigger preview image.</summary>
         public const long MaxPreviewBytes = 8L * 1024 * 1024;
 
@@ -146,20 +164,27 @@ namespace DW2ModLauncher.Core.Services.Publishing
                     zip.CreateEntryFromFile(Path.Combine(root, rel), name + "/" + rel, CompressionLevel.SmallestSize);
             }
             package.Size = new FileInfo(package.ZipPath).Length;
-            if (package.Size > MaxAssetBytes)
-                throw new InvalidDataException(name + " " + version + ": the zip is " + (package.Size / 1073741824.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " GiB, over GitHub's 2 GiB limit for one release file.");
-            string digest = Hex(SHA256.HashData(File.ReadAllBytes(package.ZipPath)));
+            string digest;
+            using (FileStream hashed = File.OpenRead(package.ZipPath)) digest = Hex(SHA256.HashData(hashed));
             package.Sha256Path = package.ZipPath + ".sha256";
             WriteText(package.Sha256Path, digest + "  " + Path.GetFileName(package.ZipPath) + "\n");
+            if (package.Size > MaxAssetBytes)
+            {
+                // Over GitHub's limit for one file: upload it in pieces (the launcher joins them again and checks the whole against the digest above).
+                package.Parts.AddRange(Split(package.ZipPath, PartBytes));
+                if (package.Parts.Count > MaxParts)
+                    throw new InvalidDataException(name + " " + version + ": the zip is " + (package.Size / 1073741824.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " GiB, which would need " + package.Parts.Count + " release files; GitHub allows 1000 in one release.");
+            }
 
             package.PreviewPath = WritePreview(root, metadata, tag, dir, package.Warnings);
             package.ManifestPath = Path.Combine(dir, tag + ".manifest.json");
-            WriteText(package.ManifestPath, Manifest(root, name, tag, version, kinds, metadata, meta, workshopId, Path.GetFileName(package.ZipPath), package.Size, digest, publishedUtc, signature));
+            WriteText(package.ManifestPath, Manifest(root, name, tag, version, kinds, metadata, meta, workshopId, Path.GetFileName(package.ZipPath), package.Size, digest, publishedUtc, signature, package.Parts));
 
             package.NotesPath = Path.Combine(dir, tag + ".notes.md");
             WriteText(package.NotesPath, Notes(root, version));
 
-            package.Files.Add(package.ZipPath);
+            if (package.Parts.Count == 0) package.Files.Add(package.ZipPath);
+            else package.Files.AddRange(package.Parts.Select(p => p.Path));
             package.Files.Add(package.Sha256Path);
             package.Files.Add(package.ManifestPath);
             if (package.PreviewPath != null) package.Files.Add(package.PreviewPath);
@@ -198,7 +223,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
             return target;
         }
 
-        private static string Manifest(string root, string name, string tag, string version, List<string> kinds, ModPublishMetadata metadata, LauncherMeta meta, string workshopId, string zipName, long size, string sha256, DateTime publishedUtc, Signing.SignatureCheck signature)
+        private static string Manifest(string root, string name, string tag, string version, List<string> kinds, ModPublishMetadata metadata, LauncherMeta meta, string workshopId, string zipName, long size, string sha256, DateTime publishedUtc, Signing.SignatureCheck signature, List<ReleasePart> parts)
         {
             JsonArray dependencies = new JsonArray();
             foreach (LauncherDependency dep in meta.dependencies ?? new List<LauncherDependency>())
@@ -223,7 +248,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 ["author"] = meta.author.Trim(),
                 ["shortDescription"] = metadata.ShortDescription ?? "",
                 ["workshopId"] = long.TryParse(workshopId, out long id) ? JsonValue.Create(id) : null,
-                ["minLauncherVersion"] = meta.minLauncherVersion ?? "",
+                ["minLauncherVersion"] = parts.Count > 0 && (string.IsNullOrWhiteSpace(meta.minLauncherVersion) || Updates.UpdateChecker.IsNewer(SplitMinLauncherVersion, meta.minLauncherVersion)) ? SplitMinLauncherVersion : meta.minLauncherVersion ?? "",
                 ["tags"] = new JsonArray(CatalogTags.Normalize(meta.tags).Select(t => (JsonNode)JsonValue.Create(t)).ToArray()),
                 ["dependencies"] = dependencies,
                 ["zip"] = zipName,
@@ -231,6 +256,11 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 ["sha256"] = sha256,
                 ["publishedUtc"] = publishedUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)
             };
+            if (parts.Count > 0)
+            {
+                // "zip" stays the name of the whole zip once the parts are joined; "parts" lists the release files that make it, in order.
+                manifest["parts"] = new JsonArray(parts.Select(p => (JsonNode)new JsonObject { ["name"] = p.Name, ["size"] = p.Size, ["sha256"] = p.Sha256 }).ToArray());
+            }
             if (signature.Status == Signing.SignatureStatus.Valid)
             {
                 manifest["signedBy"] = new JsonObject { ["alg"] = signature.Alg, ["keyId"] = signature.KeyId, ["publicKey"] = signature.PublicKey };
@@ -271,6 +301,38 @@ namespace DW2ModLauncher.Core.Services.Publishing
             }
             return problems;
         }
+
+        /// <summary>Cuts <paramref name="file"/> into pieces of at most <paramref name="partBytes"/>, written beside it as <c>name.001</c>, <c>name.002</c> and so on.</summary>
+        public static List<ReleasePart> Split(string file, long partBytes)
+        {
+            List<ReleasePart> parts = new List<ReleasePart>();
+            byte[] buffer = new byte[1 << 20];
+            using (FileStream source = File.OpenRead(file))
+            {
+                while (source.Position < source.Length)
+                {
+                    string path = file + "." + (parts.Count + 1).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+                    long written = 0;
+                    using (FileStream target = File.Create(path))
+                    using (IncrementalHash sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                    {
+                        while (written < partBytes)
+                        {
+                            int read = source.Read(buffer, 0, (int)Math.Min(buffer.Length, partBytes - written));
+                            if (read == 0) break;
+                            target.Write(buffer, 0, read);
+                            sha.AppendData(buffer, 0, read);
+                            written += read;
+                        }
+                        parts.Add(new ReleasePart { Name = Path.GetFileName(path), Path = path, Size = written, Sha256 = Hex(sha.GetHashAndReset()) });
+                    }
+                }
+            }
+            return parts;
+        }
+
+        /// <summary>The name a part of <paramref name="zipName"/> is released under, for the file-name pattern gh matches.</summary>
+        public const string PartPattern = ".[0-9][0-9][0-9]";
 
         private static string Hex(byte[] bytes) { return Convert.ToHexString(bytes).ToLowerInvariant(); }
 

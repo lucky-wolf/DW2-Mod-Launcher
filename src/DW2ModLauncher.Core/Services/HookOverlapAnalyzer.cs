@@ -370,7 +370,10 @@ namespace DW2ModLauncher.Core.Services
                 foreach (HookParticipant pb in b)
                 {
                     HookSeverity s = HookSeverity.Info;
-                    if (pa.Effect == HookEffects.SkipsOriginal || pb.Effect == HookEffects.SkipsOriginal) s = HookSeverity.Conflict;
+                    // A postfix that only observes still runs when another mod's prefix skips the original, so it loses nothing to that skip.
+                    bool PostfixObserver(HookParticipant p) => p.Effect == HookEffects.Observes && string.Equals(p.Kind, "postfix", StringComparison.OrdinalIgnoreCase);
+                    if ((pa.Effect == HookEffects.SkipsOriginal && PostfixObserver(pb)) || (pb.Effect == HookEffects.SkipsOriginal && PostfixObserver(pa))) s = HookSeverity.Info;
+                    else if (pa.Effect == HookEffects.SkipsOriginal || pb.Effect == HookEffects.SkipsOriginal) s = HookSeverity.Conflict;
                     else if (pa.Effect != HookEffects.Observes && pb.Effect != HookEffects.Observes) s = HookSeverity.Caution;
                     if (s > HookSeverity.Info && Coordinated(pa, pb, modA, modB, enabled)) s--;
                     if (s > worst) worst = s;

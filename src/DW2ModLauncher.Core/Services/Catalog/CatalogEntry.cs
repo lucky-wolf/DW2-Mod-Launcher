@@ -27,6 +27,15 @@ namespace DW2ModLauncher.Core.Services.Catalog
         public List<Signing.KeySuccession> Successions { get; } = new List<Signing.KeySuccession>();
     }
 
+    /// <summary>One piece of a zip that was released in parts (too big for one release file). Joined in order the pieces are exactly the zip.</summary>
+    public class CatalogPart
+    {
+        public string Url { get; set; }
+        public long Size { get; set; }
+        /// <summary>Lower-case hex SHA-256 of this piece alone.</summary>
+        public string Sha256 { get; set; }
+    }
+
     /// <summary>The newest release of one mod, as listed in the catalog's index.json.</summary>
     public class CatalogEntry
     {
@@ -51,6 +60,8 @@ namespace DW2ModLauncher.Core.Services.Catalog
         /// <summary>Lower-case hex SHA-256 of the zip.</summary>
         public string Sha256 { get; set; }
         public string DownloadUrl { get; set; }
+        /// <summary>The pieces of the zip, in order, when it was released in parts; empty when <see cref="DownloadUrl"/> is the whole zip. <see cref="Size"/> and <see cref="Sha256"/> describe the joined zip either way.</summary>
+        public List<CatalogPart> Parts { get; } = new List<CatalogPart>();
         public string ReleaseUrl { get; set; }
         /// <summary>The mod's preview image (a separate release file, so listing needs no zip), or null when the release has none.</summary>
         public string PreviewUrl { get; set; }

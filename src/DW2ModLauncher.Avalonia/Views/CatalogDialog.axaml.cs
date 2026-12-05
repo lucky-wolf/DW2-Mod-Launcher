@@ -11,6 +11,22 @@ namespace DW2ModLauncher.Avalonia.Views
             InitializeComponent();
             ScreenFit.Attach(this);
             CloseButton.Click += delegate { Close(); };
+            Closing += OnClosing;
+        }
+
+        private bool asking;
+
+        /// <summary>Closing while a mod downloads asks whether to cancel it; only a Yes (and the download stopping) lets the window close.</summary>
+        private async void OnClosing(object sender, WindowClosingEventArgs e)
+        {
+            if (asking || !(DataContext is CatalogViewModel catalog) || !catalog.IsInstalling) return;
+            e.Cancel = true;
+            asking = true;
+            try
+            {
+                if (await catalog.ConfirmCloseAsync()) Close();
+            }
+            finally { asking = false; }
         }
 
         public CatalogDialog(CatalogViewModel catalog) : this()
