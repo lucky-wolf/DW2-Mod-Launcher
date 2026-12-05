@@ -1,5 +1,5 @@
 {
-  "announced": "1.1.2",
-  "last": "## DW2 Mod Launcher 1.1.2\n- Fixed an edge case which couldn't properly record a non-conflict on watch-only harmony patches\n",
-  "recordedUtc": "2026-12-03T00:45:03+00:00"
+  "announced": "1.1.4",
+  "last": "## DW2 Mod Launcher 1.1.4\n- Steam and GitHub dots stack; unreleased change count shown\n",
+  "recordedUtc": "2026-12-05T04:11:08+00:00"
 }
