@@ -35,7 +35,7 @@ def main() -> int:
 
     launcher_build.build(
         REPO_ROOT, launcher_build.resolve_ui(args.ui), args.config, validate=not args.no_validate, dry_run=args.dry_run,
-        sync_mod=not args.no_mod_sync, game_path=args.game_path, force=args.force,
+        sync_mod=not args.no_mod_sync, game_path=args.game_path, force=args.force, assume_yes=args.yes,
     )
     return 0
 

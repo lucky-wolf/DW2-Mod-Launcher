@@ -52,12 +52,12 @@ A mod that has profiles (a data mod that adds races, say) declares, in its own `
   "minLauncherVersion": "1.0.9",
   "provides": [
     { "channel": "coherent-research.profiles",
-      "files": { "extended race profiles.json": "profiles/extended race profiles.json" } }
+      "files": { "extended component profiles.json": "profiles/extended component profiles.json" } }
   ]
 }
 ```
 
-The receiver's contract for the one slot, `extended race profiles.json`: a JSON object of `category` then `profile name` then properties, plus a top-level `version` that the receiver checks.
+The receiver's contract for the one slot, `extended component profiles.json`: a JSON object of `category` then `profile name` then properties, plus a top-level `version` that the receiver checks.
 
 ```json
 {
@@ -70,7 +70,7 @@ The receiver's contract for the one slot, `extended race profiles.json`: a JSON 
 What happens at launch:
 
 - The launcher reads each enabled provider's file and merges them in load order. A second provider that ships only `{ "version": 2, "Armor": { "NewRace": { ... } } }` adds that profile and leaves the first provider's profiles alone; `"ArmorHex": null` would remove one.
-- Coherent Research receives the merged text as `files["coherent-research.profiles/extended race profiles.json"]` and layers it over a base table of its own, so with no provider enabled it still runs on its base table and says so in its log.
+- Coherent Research receives the merged text as `files["coherent-research.profiles/extended component profiles.json"]` and layers it over a base table of its own, so with no provider enabled it still runs on its base table and says so in its log.
 - If two providers disagree on `version`, the launcher reports it before launch and the merged data takes the later one. A receiver that does not understand a `version` refuses the file and says so in its log.
 
 The same pattern fits any case where one mod owns a format and others contribute data to it.

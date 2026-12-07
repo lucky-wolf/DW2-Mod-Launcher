@@ -1,6 +1,6 @@
 # Game monitor and video card
 
-Settings > How the game is started > **Game monitor** (Windows only). The choice is "Automatic" (the game places itself, as it always did) or one monitor of this machine, listed as `<monitor name> <width>x<height> on <video card>` (a second identical entry is numbered). It is stored as that text in `launcher_settings.json` (`GameMonitor`).
+Settings > How the game is started > **Game monitor** (Windows only). The choice is "Automatic" (the game places itself, as it always did) or one monitor of this machine, listed as `<monitor name> <width>x<height>` (a second identical entry is numbered). It is stored as that text in `launcher_settings.json` (`GameMonitor`). Beside it, **using** is the video card: "Automatic" (the card cabled to the chosen monitor, looked up at each launch, so moving the monitor to another card needs no change) or one card of this machine, stored by name in `GameVideoCard`. The two are independent: a named card draws the game whichever monitor is chosen (even with the monitor on Automatic), and its frames are copied to the monitor's own card. A card that is not installed is reported on the status line and the game uses its own choice. A value saved by an earlier version (`... on <video card>`) is still read and is stored in the new form at the next save. The monitor list is read again each time the Settings dialog opens.
 
 ## Why this is in the launcher
 

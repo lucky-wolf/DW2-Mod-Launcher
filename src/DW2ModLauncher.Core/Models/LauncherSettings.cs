@@ -19,8 +19,10 @@ namespace DW2ModLauncher.Core.Models
         public string ManagedModsRoot { get; set; }
         /// <summary>Folder the in-game loader writes its logs to; blank = the game's data/Logs folder.</summary>
         public string LogDirectory { get; set; } = "";
-        /// <summary>The monitor the game opens on, as DisplayChoices names it ("monitor on video card"); blank = Automatic, the game places itself as it always did. Windows only.</summary>
+        /// <summary>The monitor the game opens on, as DisplayChoices names it ("monitor name and size"); blank = Automatic, the game places itself as it always did. Windows only.</summary>
         public string GameMonitor { get; set; } = "";
+        /// <summary>The video card that draws the game, by the name Windows lists; blank = Automatic, the card cabled to the chosen monitor. Windows only.</summary>
+        public string GameVideoCard { get; set; } = "";
         /// <summary>The Play button's remembered mode (run / continue / new game).</summary>
         public LaunchMode LaunchMode { get; set; }
         public string LastWorkshopUpdateCheckUtc { get; set; }

@@ -43,10 +43,12 @@
             <RadioButton GroupName="WidgetLanguage" IsChecked="{Binding WidgetLanguageFromLauncher}" Content="{Binding L[SettingsWidgetLanguageFromLauncher]}" ToolTip.Tip="{Binding L[SettingsWidgetLanguageTooltip]}" />
           </StackPanel>
         </Grid>
-        <Grid ColumnDefinitions="170,*" IsVisible="{Binding ShowGameMonitor}" ColumnSpacing="10">
+        <Grid ColumnDefinitions="170,*,Auto,*" IsVisible="{Binding ShowGameMonitor}" ColumnSpacing="10">
           <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGameMonitor]}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
-          <!-- As wide as the path boxes above: the right margin is the width of their browse button plus the gap -->
-          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,0,60,0" ItemsSource="{Binding GameMonitorChoices}" SelectedIndex="{Binding GameMonitorIndex}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
+          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding GameMonitorChoices}" SelectedIndex="{Binding GameMonitorIndex}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
+          <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding L[SettingsGameVideoCard]}" ToolTip.Tip="{Binding L[SettingsGameVideoCardTooltip]}" />
+          <!-- The right edge lines up with the path boxes above: the right margin is the width of their browse button plus the gap -->
+          <ComboBox Grid.Column="3" HorizontalAlignment="Stretch" Margin="0,0,60,0" ItemsSource="{Binding GameVideoCardChoices}" SelectedIndex="{Binding GameVideoCardIndex}" ToolTip.Tip="{Binding L[SettingsGameVideoCardTooltip]}" />
         </Grid>
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="10">
           <CheckBox Grid.Row="0" Grid.Column="0" IsChecked="{Binding AutoSaveProfileOnLaunch}" Content="{Binding L[SettingsAutoSaveProfileOnLaunch]}" ToolTip.Tip="{Binding L[SettingsAutoSaveProfileOnLaunchTooltip]}" />

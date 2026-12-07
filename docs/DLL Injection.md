@@ -105,7 +105,7 @@ A mod's DLL can be handed data by other mods, without naming them or being named
 ```
 ```json
 { "provides": [ { "channel": "coherent-research.profiles",
-                  "files": { "extended race profiles.json": "profiles/extended race profiles.json" } } ] }
+                  "files": { "extended component profiles.json": "profiles/extended component profiles.json" } } ] }
 ```
 
 - A channel is a contract owned by the mod that receives on it: its name, its slot names (the keys of `files`) and each slot's format are that mod's to document. A provider maps a slot to wherever the file sits in its own folder.
@@ -113,7 +113,7 @@ A mod's DLL can be handed data by other mods, without naming them or being named
 
 ```csharp
 public static void InitWithOptions(string json, IReadOnlyDictionary<string, string> files)
-// files["coherent-research.profiles/extended race profiles.json"] == "<the merged text>"
+// files["coherent-research.profiles/extended component profiles.json"] == "<the merged text>"
 ```
 
   The loader prefers this two-argument overload when the Entry class has it; the one-argument and `Init()` forms still work (a mod with only those that is handed files is reported before launch).

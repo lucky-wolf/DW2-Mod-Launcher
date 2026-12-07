@@ -66,6 +66,21 @@ namespace DW2ModLauncher.Core.Services
             return displays;
         }
 
+        /// <summary>The video cards Windows lists (each name once, attached to the desktop or not), as the game names them. Empty off Windows.</summary>
+        public static List<string> ListCards()
+        {
+            List<string> cards = new List<string>();
+            if (!OperatingSystem.IsWindows()) return cards;
+            for (uint i = 0; ; i++)
+            {
+                DisplayDevice adapter = NewDevice();
+                if (!EnumDisplayDevicesW(null, i, ref adapter, 0)) break;
+                string name = (adapter.DeviceString ?? "").Trim();
+                if (name.Length > 0 && !cards.Exists(c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase))) cards.Add(name);
+            }
+            return cards;
+        }
+
         private const int AttachedToDesktop = 0x1, PrimaryDevice = 0x4, CurrentSettings = -1;
 
         private static DisplayDevice NewDevice()

@@ -139,7 +139,7 @@ def executable_path(repo_root: Path, ui: Ui, config: str) -> Path:
 
 
 def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = False, sync_mod: bool = True,
-          game_path: Path | None = None, force: bool = False) -> Path:
+          game_path: Path | None = None, force: bool = False, assume_yes: bool = False) -> Path:
     """Restore, (unless validate is False) apply `dotnet format` and run the tests, build the launcher, and
     return the path of its executable. Each step is skipped when nothing it reads is newer than its output (see freshness)
     unless force is set. Then (unless sync_mod is False) brings the launcher's own Workshop item, the local mod folder
@@ -226,7 +226,7 @@ def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = 
     if not exe.exists():
         output.fail(f"build succeeded but the executable is missing: {exe}")
     if sync_mod:
-        mod_sync.sync(repo_root, game_path)
+        mod_sync.sync(repo_root, game_path, assume_yes=assume_yes)
     output.done(f"built {exe.relative_to(repo_root) if exe.is_relative_to(repo_root) else exe}")
     return exe
 
@@ -276,6 +276,12 @@ def add_arguments(parser) -> None:
         "--force",
         action="store_true",
         help="build, format and test even when nothing is newer than their output.",
+    )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="answer yes to every question (the mod folder sync's \"newer copy replaces the older\") instead of waiting for input. Agents always pass it.",
     )
     parser.add_argument("--dry-run", action="store_true", help="print what would happen; build and run nothing.")
     output.add_color_argument(parser)
