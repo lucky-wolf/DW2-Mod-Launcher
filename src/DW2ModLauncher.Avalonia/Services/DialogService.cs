@@ -17,17 +17,19 @@ namespace DW2ModLauncher.Avalonia.Services
         private SettingsDialog settingsDialog;
         private ModSettingsDialog modSettingsDialog;
         private PublishDialog publishDialog;
+        private CatalogDialog catalogDialog;
 
         public DialogService(Func<Window> owner)
         {
             mainWindow = owner;
         }
 
-        // While the settings or publish window is open it is the window that is not blocked, so dialogs opened from it must belong to it.
-        // Owned by the main window instead, a confirm raised from the publish window leaves focus on nothing when it closes.
+        // While the settings, publish or Browse window is open it is the window that is not blocked, so dialogs opened from it must belong to it.
+        // Owned by the main window instead, a confirm raised from the publish window leaves focus on nothing when it closes,
+        // and one raised from Browse (trust, download choices) opens behind it, already blocked, and is answered by nobody.
         private Window owner()
         {
-            return (Window)modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
+            return (Window)catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
         }
 
         public bool IsDialogOpen { get { return mainWindow().OwnedWindows.Count > 0; } }
@@ -41,9 +43,13 @@ namespace DW2ModLauncher.Avalonia.Services
             finally { settingsDialog = null; }
         }
 
-        public Task ShowCatalogAsync(CatalogViewModel catalog)
+        public async Task ShowCatalogAsync(CatalogViewModel catalog)
         {
-            return new CatalogDialog(catalog).ShowDialog(owner());
+            CatalogDialog dialog = new CatalogDialog(catalog);
+            Window parent = owner();
+            catalogDialog = dialog;
+            try { await dialog.ShowDialog(parent); }
+            finally { catalogDialog = null; }
         }
 
         public Task ShowAboutAsync(MainViewModel main)
