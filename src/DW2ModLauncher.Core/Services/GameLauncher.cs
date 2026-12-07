@@ -62,15 +62,15 @@ namespace DW2ModLauncher.Core.Services
         /// Writes manifest.json beside the loader DLL; the loader reads it at --low-level-inject time. <paramref name="loaderDirectory"/> (default: the
         /// launcher's own Loader folder) is where the manifest goes and must hold the loader DLL the game is started with, which is how
         /// <see cref="LaunchPreparation"/> keeps a test launch from touching the launcher's. <paramref name="observedHooksPath"/> (default: the
-        /// launcher's hooks-observed.json) is where that session's patched game code is recorded. <paramref name="gameMonitor"/> is the launcher's Game monitor choice (blank = Automatic).
+        /// launcher's hooks-observed.json) is where that session's patched game code is recorded. <paramref name="gameMonitor"/> and <paramref name="gameVideoCard"/> are the launcher's monitor and video card choices (blank = Automatic: the game places itself; the card follows the monitor).
         /// </summary>
         public static LoaderManifest WriteLoaderManifest(IEnumerable<ModInfo> orderedEnabledMods, string logDirectory = "", Dictionary<string, string> strings = null, string language = null, string gameRoot = null,
-            string loaderDirectory = null, string observedHooksPath = null, string gameMonitor = null)
+            string loaderDirectory = null, string observedHooksPath = null, string gameMonitor = null, string gameVideoCard = null)
         {
             LoaderManifest manifest = LoaderManifestBuilder.Build(orderedEnabledMods.ToList(), language, gameRoot, logDirectory);
-            if (OperatingSystem.IsWindows() && !string.IsNullOrWhiteSpace(gameMonitor))
+            if (OperatingSystem.IsWindows() && (!string.IsNullOrWhiteSpace(gameMonitor) || !string.IsNullOrWhiteSpace(gameVideoCard)))
             {
-                string problem = DisplayChoices.Resolve(gameMonitor, DisplayEnumerator.List(), out string rect, out string adapter, out int refreshRate);
+                string problem = DisplayChoices.Resolve(gameMonitor, gameVideoCard, DisplayEnumerator.List(), DisplayEnumerator.ListCards(), out string rect, out string adapter, out int refreshRate);
                 manifest.DisplayRect = rect;
                 manifest.DisplayAdapter = adapter;
                 manifest.DisplayRefresh = refreshRate;

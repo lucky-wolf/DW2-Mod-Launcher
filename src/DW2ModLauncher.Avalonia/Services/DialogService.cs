@@ -35,6 +35,7 @@ namespace DW2ModLauncher.Avalonia.Services
         public async Task ShowSettingsAsync(SettingsViewModel settings, bool authoring)
         {
             if (settingsDialog != null) return;
+            settings.RefreshMonitors();
             settingsDialog = new SettingsDialog(settings, authoring);
             try { await settingsDialog.ShowDialog(mainWindow()); }
             finally { settingsDialog = null; }

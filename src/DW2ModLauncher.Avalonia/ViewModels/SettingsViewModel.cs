@@ -325,6 +325,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool SkipSplash { get { return skipSplash; } set { if (Set(ref skipSplash, value)) Raise(nameof(CommandPreview)); } }
         private string gameMonitor = "";
         private List<string> monitorLabels = new List<string>();
+        private List<DisplayInfo> monitors = new List<DisplayInfo>();
         /// <summary>The Game monitor row is shown on Windows only; under Proton the game's window is not ours to place.</summary>
         public bool ShowGameMonitor { get { return OperatingSystem.IsWindows(); } }
         /// <summary>"Automatic", then the monitors of this machine; a saved choice that is no longer connected is listed last, marked, never swapped for another monitor.</summary>
@@ -352,6 +353,36 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 if (value < 0) return;
                 if (value == 0) gameMonitor = "";
                 else if (value <= monitorLabels.Count) gameMonitor = monitorLabels[value - 1];
+                Raise();
+            }
+        }
+        private string gameVideoCard = "";
+        private List<string> cardNames = new List<string>();
+        /// <summary>"Automatic" (the card cabled to the monitor), then the video cards of this machine; a saved card that is gone is listed last, marked, never swapped for another.</summary>
+        public List<string> GameVideoCardChoices
+        {
+            get
+            {
+                List<string> choices = new List<string> { main.T("SettingsGameVideoCardAutomatic") };
+                choices.AddRange(cardNames);
+                if (gameVideoCard.Length > 0 && !cardNames.Exists(c => string.Equals(c, gameVideoCard, StringComparison.OrdinalIgnoreCase)))
+                    choices.Add(main.T("SettingsGameVideoCardMissing", ("Card", gameVideoCard)));
+                return choices;
+            }
+        }
+        public int GameVideoCardIndex
+        {
+            get
+            {
+                if (gameVideoCard.Length == 0) return 0;
+                int at = cardNames.FindIndex(c => string.Equals(c, gameVideoCard, StringComparison.OrdinalIgnoreCase));
+                return at >= 0 ? at + 1 : cardNames.Count + 1;
+            }
+            set
+            {
+                if (value < 0) return;
+                if (value == 0) gameVideoCard = "";
+                else if (value <= cardNames.Count) gameVideoCard = cardNames[value - 1];
                 Raise();
             }
         }
@@ -455,9 +486,23 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             RefreshKey();
             CatalogUrl = s.CatalogUrl ?? "";
             gameMonitor = (s.GameMonitor ?? "").Trim();
-            monitorLabels = DisplayChoices.Labels(DisplayEnumerator.List());
+            gameVideoCard = (s.GameVideoCard ?? "").Trim();
+            RefreshMonitors();
+        }
+
+        /// <summary>Reads the monitors again (the dialog does this each time it opens, so one plugged in since the launcher started is listed). The choice stays, and is shown by the monitor it names.</summary>
+        public void RefreshMonitors()
+        {
+            monitors = DisplayEnumerator.List();
+            monitorLabels = DisplayChoices.Labels(monitors);
+            // a choice saved by an earlier version ("monitor on card") is now stored as the monitor alone
+            DisplayInfo chosen = DisplayChoices.Find(gameMonitor, monitors);
+            if (chosen != null) gameMonitor = monitorLabels[monitors.IndexOf(chosen)];
+            cardNames = DisplayEnumerator.ListCards();
             Raise(nameof(GameMonitorChoices));
             Raise(nameof(GameMonitorIndex));
+            Raise(nameof(GameVideoCardChoices));
+            Raise(nameof(GameVideoCardIndex));
         }
 
         /// <summary>Writes the editable fields into the settings object without validating (used right before launch).</summary>
@@ -501,7 +546,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return false;
             }
             CatalogUrl = catalog;
-            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "")) return true;
+            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "") && gameVideoCard == (s.GameVideoCard ?? "")) return true;
             s.ClearCrashIndication = clearCrashIndication;
             s.SkipSplash = skipSplash;
             s.CatalogEnabled = catalogEnabled;
@@ -511,6 +556,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             s.CatalogUrl = catalog.Length == 0 ? null : catalog;
             main.CatalogSettingChanged();
             s.GameMonitor = gameMonitor;
+            s.GameVideoCard = gameVideoCard;
             s.AutoSaveProfileOnLaunch = autoSaveProfileOnLaunch;
             s.SteamHelperProcessEnabled = steamHelperProcess;
             ModPublisherFactory.UseHelperProcess = steamHelperProcess;

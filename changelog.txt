@@ -1,4 +1,5 @@
 ## Unreleased
+- Now has separate settings for Monitor vs. GPU to use
 
 ## 1.1.4 (2026-12-04)
 - Steam and GitHub dots stack; unreleased change count shown
