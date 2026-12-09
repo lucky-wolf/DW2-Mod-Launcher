@@ -34,6 +34,9 @@ namespace DW2ModLauncher.Loader
         // worst of: the mod's own level, its errors, its details and the load result
         public StatusLevel Level { get; set; }
         public string Summary { get; set; }
+
+        // The player copied this mod's problems (Acknowledgements); its Level then reads Ok until it reports something different.
+        public bool Acknowledged { get; set; }
         public List<string> Features { get; set; } = new List<string>();
         public List<string> Errors { get; set; } = new List<string>();
         public List<StatusDetail> Details { get; set; } = new List<StatusDetail>();

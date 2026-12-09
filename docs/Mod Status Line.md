@@ -9,6 +9,10 @@ When the game is started through the launcher, the loader draws one line of text
 
 The loader claims only what it knows: the mods loaded (or one failed to: a missing DLL, or an exception from `Init`, shows in red on its own). It does not claim a mod is running or healthy. Anything more in a mod's block is what that mod chose to report (below); a block with nothing extra means the mod is not wired to the widget, which is fine.
 
+The first time a mod reports an error (or fails to load), a red note also appears at the top of the screen, where the game shows its brief messages such as the distance ruler hint: `ERROR in DW2FreighterLogistics`, with `x3` after a mod that reported three new errors, and the mods separated by commas when several did. It holds for four seconds, fades, and a further new error while it is up adds to it and holds it again. The same error repeated does not raise it again; the line and the panel keep the details (`ErrorNoteTracker`).
+
+Clicking a mod's details to copy them also acknowledges its problems: that mod is drawn as ok (its row reads "problem copied") until it reports a different error or warning, which brings the colour back (`Acknowledgements`).
+
 Mods can also add entries to the Game Menu: [Mod Menu.md](<Mod Menu.md>).
 
 ## What the loader reports by itself

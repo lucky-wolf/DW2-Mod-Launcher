@@ -284,6 +284,32 @@ namespace DW2ModLauncher.Loader
         // copiedAt, then fading out; removed when done. The control is made on first use. Called every frame by whatever has something copyable up.
         static void UpdateCopiedNote(ref object note, string name, long copiedAt, float layer)
         {
+            long age = copiedAt == 0 ? long.MaxValue : Environment.TickCount64 - copiedAt;
+            float alpha = age >= NoteHoldMs + NoteFadeMs ? 0f : age <= NoteHoldMs ? 1f : 1f - (age - NoteHoldMs) / (float)NoteFadeMs;
+            ShowNote(ref note, name, StatusStrings.Get("WidgetMenuCopied"), alpha, layer, false);
+        }
+
+        // The red error note, in the same place and font: names the mods that reported an error, with a count for a mod that reported more than one.
+        // Called every frame (the fade is per frame, not per refresh).
+        static void UpdateErrorNote(long now)
+        {
+            if (_m == null) return; // the menu code binds on the first frame; the note holds long enough to show a frame later
+            float alpha = _errorNote.Alpha(now);
+            string text = null;
+            if (alpha > 0f)
+            {
+                var names = new List<string>();
+                foreach (KeyValuePair<string, int> mod in _errorNote.Mods)
+                    names.Add(mod.Value > 1 ? StatusStrings.Get("WidgetErrorNoteMod", ("Mod", mod.Key), ("Count", mod.Value)) : mod.Key);
+                text = StatusStrings.Get("WidgetErrorNote", ("Mods", string.Join(StatusStrings.Get("WidgetListSeparator"), names)));
+            }
+            if (alpha <= 0f && _errorNoteControl == null) return;
+            ShowNote(ref _errorNoteControl, ErrorNoteName, text, alpha, 23004f, true);
+        }
+
+        // One brief note: bare text of the game's own message font, yellow or red, fully shown at alpha 1 and gone (control removed) at 0.
+        static void ShowNote(ref object note, string name, string text, float alpha, float layer, bool red)
+        {
             Game g = _g;
             if (note == null)
             {
@@ -292,17 +318,14 @@ namespace DW2ModLauncher.Loader
                 g.Layer.Set(note, layer);
                 g.ShowTexture.Set(note, false);
                 g.ShowTextureHovered.Set(note, false);
-                g.ForeColor.Set(note, g.Yellow);
+                g.ForeColor.Set(note, red ? g.Bad : g.Yellow);
             }
-            long age = copiedAt == 0 ? long.MaxValue : Environment.TickCount64 - copiedAt;
-            if (age >= NoteHoldMs + NoteFadeMs)
+            if (alpha <= 0f)
             {
                 g.Visible.Set(note, false);
                 EnsureAbsent(note);
                 return;
             }
-            float alpha = age <= NoteHoldMs ? 1f : 1f - (age - NoteHoldMs) / (float)NoteFadeMs;
-            string text = StatusStrings.Get("WidgetMenuCopied");
             // The game's own brief-message place and font (the "Distance ruler active" hint): Header, bold, yellow, centered, a tenth of the way
             // down. The control is the whole screen wide so the phrase never wraps.
             if (!string.Equals((string)g.Text.Get(note), text, StringComparison.Ordinal)) g.Text.Set(note, text);

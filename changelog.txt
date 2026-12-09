@@ -1,5 +1,10 @@
 ## Unreleased
 
+## 1.1.6 (2026-12-09)
+- Republishing a version that is already out asks one question for Steam and GitHub together, not two
+- A mod error now also shows as a red note at the top of the game screen, in the same place as the ruler hint, naming the mod (with a count for repeats) and fading away
+- Copying a mod's problem from the in-game status panel marks it as seen: the mod stops showing yellow or red until it reports something new
+
 ## 1.1.5 (2026-12-07)
 - Fixed Mod Catalog download prompts opening behind the Browse window and crashing
 - Now has separate settings for Monitor vs. GPU to use

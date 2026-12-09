@@ -2522,15 +2522,18 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
 
             // Publishing a version that already went out, without raising it, replaces that version's content for everyone who has it: make sure that is meant.
+            // With a GitHub release to follow, this one question covers it too: the release step is then told it may replace the old release unasked.
+            bool replaceApproved = false;
             if (isUpdate && VersionAlreadyPublished(mod, metadata.Version))
             {
-                int overwrite = await Dialogs.ChooseAsync(T("PublishOverwriteWarning", ("Mod", mod.DisplayName ?? mod.Id ?? ""), ("Version", metadata.Version)), T("PublishOverwriteTitle"),
+                int overwrite = await Dialogs.ChooseAsync(T(editor.ToGitHub ? "PublishOverwriteBothWarning" : "PublishOverwriteWarning", ("Mod", mod.DisplayName ?? mod.Id ?? ""), ("Version", metadata.Version)), T("PublishOverwriteTitle"),
                     new[] { T("PublishOverwriteYes", ("Version", metadata.Version)), T("Cancel") });
                 if (overwrite != 0)
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
                     return;
                 }
+                replaceApproved = editor.ToGitHub;
             }
 
             // Steam can reject a preview image over 1 MiB: offer to fix it with a smaller copy (the original stays, mod.json is pointed at
@@ -2719,7 +2722,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 }
                 // The same folder, now exactly as uploaded, is released on GitHub when asked. A failure here never undoes the Steam publish.
                 ReleaseReport release = editor.ToGitHub
-                    ? await ReleaseToGitHubAsync(mod, metadata, contentFolder, result.WorkshopId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), true, steps)
+                    ? await ReleaseToGitHubAsync(mod, metadata, contentFolder, result.WorkshopId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), true, steps, replaceApproved)
                     : null;
                 steps?.Dispose();
                 steps = null;
@@ -2867,7 +2870,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// Makes the mod's GitHub release (ReleasePublisher) behind a busy dialog; reports every expected failure in the result instead of throwing.
         /// <paramref name="afterSteam"/> words a failure as "the Steam upload worked, but...".
         /// </summary>
-        private async Task<ReleaseReport> ReleaseToGitHubAsync(ModInfo mod, ModPublishMetadata metadata, string contentFolder, string workshopId, bool afterSteam, IStepsHandle steps = null)
+        private async Task<ReleaseReport> ReleaseToGitHubAsync(ModInfo mod, ModPublishMetadata metadata, string contentFolder, string workshopId, bool afterSteam, IStepsHandle steps = null, bool replaceApproved = false)
         {
             string name = mod.DisplayName ?? mod.Id ?? "";
             string FailureText(string problem) => T(afterSteam ? "ReleaseFailedSteamDone" : "ReleaseFailed", ("Problem", problem));
@@ -2885,6 +2888,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 // gh runs off the UI thread; the question about replacing a release is put to the player on it.
                 Func<string, IList<string>, bool> confirmReplace = (tag, differences) =>
                 {
+                    if (replaceApproved) return true; // already agreed to in the publish's overwrite question
                     string list = string.Join("\n", differences.Take(12)) + (differences.Count > 12 ? "\n..." : "");
                     return global::Avalonia.Threading.Dispatcher.UIThread
                         .InvokeAsync(() => Dialogs.ConfirmAsync(T("ReleaseReplaceConfirm", ("Tag", tag), ("Differences", list)), "DW2 Mod Launcher", T("Yes"), T("No")))
