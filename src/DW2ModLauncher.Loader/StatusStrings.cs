@@ -45,6 +45,8 @@ namespace DW2ModLauncher.Loader
             ["WidgetMenuBack"] = "Back",
             ["WidgetMenuSeed"] = "Random Seed",
             ["WidgetMenuCopied"] = "Copied to clipboard",
+            ["WidgetErrorNote"] = "ERROR in {Mods}",
+            ["WidgetErrorNoteMod"] = "{Mod} x{Count}",
             ["WidgetLoaderName"] = "Mod Launcher (loader)",
             ["WidgetLogFolderCreate"] = "the game's log folder could not be created ({Problem}); the loader logs are in {LogFolder}",
             ["WidgetLogFolderMissing"] = "log folder '{Folder}' does not exist; the loader logs are in {LogFolder}",
@@ -86,6 +88,7 @@ namespace DW2ModLauncher.Loader
             ["WidgetBlockError"] = "{Heading}  ERROR",
             ["WidgetBlockWarning"] = "{Heading}  warning",
             ["WidgetBlockLoaded"] = "{Heading}  loaded",
+            ["WidgetBlockAcknowledged"] = "{Heading}  problem copied",
         };
 
         static IReadOnlyDictionary<string, string> _table = English;

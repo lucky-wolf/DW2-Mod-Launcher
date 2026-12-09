@@ -111,6 +111,7 @@ namespace DW2ModLauncher.Loader
         // the key of the block's first line, which gives the heading and the state in one text
         static string StateKey(ModStatusSnapshot m)
         {
+            if (m.Acknowledged) return "WidgetBlockAcknowledged";
             if (m.LoadError != null) return "WidgetBlockFailed";
             if (m.Errors.Count > 0) return "WidgetBlockError";
             if (m.Level == StatusLevel.Warn) return "WidgetBlockWarning";

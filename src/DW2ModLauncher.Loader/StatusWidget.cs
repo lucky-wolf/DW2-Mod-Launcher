@@ -59,6 +59,10 @@ namespace DW2ModLauncher.Loader
         static bool _flyoutShown;
         static long _flyCopiedAt;
         static object _flyNote;
+        static readonly ErrorNoteTracker _errorNote = new ErrorNoteTracker();
+        static readonly Acknowledgements _acknowledged = new Acknowledgements();
+        static object _errorNoteControl;
+        const string ErrorNoteName = ModsPrefix + "ErrorNote";
         const string FlyNoteName = ModsPrefix + "FlyoutCopiedNote";
         static readonly List<RowAction> _actions = new List<RowAction>();
         enum RowAction { Dismiss, Minimize, PreviousPage, NextPage }
@@ -99,7 +103,9 @@ namespace DW2ModLauncher.Loader
                     _lastRefresh = now;
                     _lastWidth = screenWidth;
                     _lastHeight = screenHeight;
-                    Refresh(registry.Snapshot(), screenWidth, screenHeight);
+                    List<ModStatusSnapshot> snapshot = registry.Snapshot();
+                    _errorNote.Observe(snapshot, now);
+                    Refresh(_acknowledged.Apply(snapshot), screenWidth, screenHeight);
                 }
 
                 // The dialog's controls exist only while it is open. Controls are drawn in the order they were added, so opening it
@@ -122,6 +128,8 @@ namespace DW2ModLauncher.Loader
                     foreach (object row in _rows) EnsureAbsent(row);
                 }
                 EnsurePresent(_line);
+
+                UpdateErrorNote(now);
 
                 // the note over the flyout fades every frame, not on the slower refresh
                 if (_expanded && _flyoutShown && _flyCopiedAt != 0)
@@ -372,7 +380,7 @@ namespace DW2ModLauncher.Loader
                     return;
                 }
                 if (action == RowAction.Minimize) _minimized = !_minimized;
-                else _dismissedSignature = Signature(ModStatus.Registry.Snapshot());
+                else _dismissedSignature = Signature(_acknowledged.Apply(ModStatus.Registry.Snapshot()));
             }
             _expanded = !_expanded;
             _shownRevision = -1;
@@ -386,6 +394,9 @@ namespace DW2ModLauncher.Loader
             if (Clipboard.SetText(StatusText.CopyText(selected)))
             {
                 _flyCopiedAt = Environment.TickCount64;
+                // taking a copy acknowledges what it holds: the mod stops showing yellow or red until it reports something new
+                _acknowledged.Acknowledge(selected);
+                _shownRevision = -1;
             }
             else
             {
