@@ -1,4 +1,5 @@
 ## Unreleased
+- Complete Chinese translations for trust, signing and downloads
 
 ## 1.1.6 (2026-12-09)
 - Republishing a version that is already out asks one question for Steam and GitHub together, not two
