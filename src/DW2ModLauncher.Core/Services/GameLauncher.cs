@@ -85,8 +85,8 @@ namespace DW2ModLauncher.Core.Services
             return manifest;
         }
 
-        /// <summary>The game command line: the loader injection flag, then the startup mode flag if any, the font, and the game's own --skip-splash when asked.</summary>
-        public static string BuildArguments(LaunchMode mode = LaunchMode.Run, string fontBundle = null, string loaderDirectory = null, bool skipSplash = false)
+        /// <summary>The game command line: the loader injection flag, then the startup mode flag if any, the font, the game's own --skip-splash when asked, and the 3D engine switch when one is forced.</summary>
+        public static string BuildArguments(LaunchMode mode = LaunchMode.Run, string fontBundle = null, string loaderDirectory = null, bool skipSplash = false, GameGraphics graphics = GameGraphics.Auto)
         {
             string loaderDll = GamePaths.ToGameVisiblePath(string.IsNullOrWhiteSpace(loaderDirectory) ? LoaderDllPath() : Path.Combine(loaderDirectory, Path.GetFileName(LoaderDllPath())));
             string token = (loaderDll.IndexOf(' ') >= 0 ? "\"" + loaderDll + "\"" : loaderDll) + "!DW2ModLauncher.Loader.Entry.Init";
@@ -96,6 +96,9 @@ namespace DW2ModLauncher.Core.Services
             // A localization mod's font bundle (the Loader makes the game find it in the mod folder). The name is checked by the manifest builder.
             if (!string.IsNullOrWhiteSpace(fontBundle)) args += " --font " + fontBundle.Trim();
             if (skipSplash) args += " --skip-splash";
+            if (graphics == GameGraphics.DirectX11) args += " --use-dx11";
+            else if (graphics == GameGraphics.Vulkan2) args += " --use-dxvk2";
+            else if (graphics == GameGraphics.Vulkan1) args += " --use-dxvk";
             return args;
         }
 

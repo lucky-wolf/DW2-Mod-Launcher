@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DW2ModLauncher.Core.Models;
+using DW2ModLauncher.Core.Services.Signing;
 
 namespace DW2ModLauncher.Core.Services.Publishing
 {
@@ -85,6 +86,8 @@ namespace DW2ModLauncher.Core.Services.Publishing
             {
                 seen.Add(file);
                 if (!manifest.Files.TryGetValue(file, out PublishedFile recorded)) { changes.Added.Add(file); continue; }
+                // Every publish signs again (its own version and time inside), so the signature of one target differs from the other's without the mod having changed.
+                if (string.Equals(file, ModSignature.FileName, StringComparison.OrdinalIgnoreCase)) continue;
                 FileInfo info = new FileInfo(Path.Combine(contentFolder, file));
                 if (info.Length == recorded.Size && info.LastWriteTimeUtc.Ticks == recorded.ModifiedUtcTicks) continue;
                 // No size shortcut here: a text file saved with other line endings has another size and the same hash.

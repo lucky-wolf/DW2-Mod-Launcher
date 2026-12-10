@@ -162,6 +162,16 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void BuildArguments_AddsTheForcedEngineSwitch_OnlyWhenChosen()
+        {
+            Assert.DoesNotContain("--use-", GameLauncher.BuildArguments());
+            Assert.EndsWith(" --use-dx11", GameLauncher.BuildArguments(graphics: GameGraphics.DirectX11));
+            Assert.EndsWith(" --use-dxvk2", GameLauncher.BuildArguments(graphics: GameGraphics.Vulkan2));
+            Assert.EndsWith(" --use-dxvk", GameLauncher.BuildArguments(graphics: GameGraphics.Vulkan1));
+            Assert.Equal(GameGraphics.Auto, new LauncherSettings().Graphics);
+        }
+
+        [Fact]
         public void BuildArguments_AddsTheGamesSkipSplashSwitch_OnlyWhenAsked()
         {
             Assert.DoesNotContain("--skip-splash", GameLauncher.BuildArguments());

@@ -150,7 +150,7 @@ namespace DW2ModLauncher.Core.Services
             result.Channels.AddRange(ModChannels.Describe(loadOrder));
             result.Mods.AddRange(manifest.Entries.Select(e => e.DisplayName + " (" + Path.GetFileName(e.DllPath) + ")"));
             result.LoaderDirectory = loaderDirectory;
-            result.Arguments = GameLauncher.BuildArguments(LaunchMode.Run, manifest.Fonts.LastOrDefault()?.Name, loaderDirectory, settings.SkipSplash);
+            result.Arguments = GameLauncher.BuildArguments(LaunchMode.Run, manifest.Fonts.LastOrDefault()?.Name, loaderDirectory, settings.SkipSplash, settings.Graphics);
             return result;
         }
     }

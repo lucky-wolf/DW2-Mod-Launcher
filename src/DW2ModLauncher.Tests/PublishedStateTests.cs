@@ -46,6 +46,16 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void Compare_IgnoresAChangedSignature()
+        {
+            string sig = Path.Combine(Content, "dw2modlauncher.sig.json");
+            File.WriteAllText(sig, "{\"version\":\"1.0.69\"}");
+            PublishedManifest manifest = PublishedState.Capture(Content);
+            File.WriteAllText(sig, "{\"version\":\"1.0.70\",\"signedUtc\":\"later\"}");
+            Assert.True(PublishedState.Compare(Content, manifest).IsClean);
+        }
+
+        [Fact]
         public void Compare_ReportsAddedRemovedAndModified()
         {
             PublishedManifest manifest = PublishedState.Capture(Content);
