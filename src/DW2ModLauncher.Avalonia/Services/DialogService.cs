@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +9,8 @@ using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using DW2ModLauncher.Avalonia.ViewModels;
 using DW2ModLauncher.Avalonia.Views;
+using DW2ModLauncher.Core.Diagnostics;
+using DW2ModLauncher.Core.Services;
 
 namespace DW2ModLauncher.Avalonia.Services
 {
@@ -138,8 +141,15 @@ namespace DW2ModLauncher.Avalonia.Services
 
         public async Task<string> DownloadsFolderAsync()
         {
-            IStorageFolder folder = await owner().StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Downloads);
-            return folder?.TryGetLocalPath();
+            string path = null;
+            try
+            {
+                IStorageFolder folder = await owner().StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Downloads);
+                path = folder?.TryGetLocalPath();
+            }
+            catch (Exception ex) { Logger.LogException("Find Downloads folder", ex); }
+            if (!string.IsNullOrEmpty(path) && Directory.Exists(path)) return path;
+            return BugReport.FallbackDownloads(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable("XDG_CONFIG_HOME"));
         }
 
         public async Task CopyTextAsync(string text)

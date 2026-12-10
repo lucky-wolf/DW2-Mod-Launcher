@@ -175,7 +175,6 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private FileSystemWatcher watcher;
         private Timer debounce;
         // Version proposal: what the dialog last proposed (so a policy change only replaces an untouched proposal), and the X.Y.Z split.
-        private readonly bool proposesBump;
         private BumpLevelOption bumpLevel;
         private string proposedVersion;
         private readonly List<string> detectedBundles;
@@ -247,7 +246,6 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // Updating a published item proposes the next version per the mod's launcher-side policy (default: patch); nothing is
             // written to mod.json until the author accepts.
             bumpPolicy = bumpPolicy ?? new VersionBumpPolicy();
-            proposesBump = isUpdate || publishToGitHub;
             BumpLevels.Add(new BumpLevelOption { Value = "none", Label = l["VersionLevelNone"] });
             foreach (VersionBumpLevel level in new[] { VersionBumpLevel.Patch, VersionBumpLevel.Minor, VersionBumpLevel.Major })
                 BumpLevels.Add(new BumpLevelOption { Value = ModVersion.LevelName(level), Label = l["VersionLevel" + level] });
@@ -874,19 +872,36 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// </summary>
         private string ProposeVersion()
         {
-            bool bump = proposesBump && !ModVersion.IsNoBump(bumpLevel.Value) && VersionWentOut();
+            bool bump = (isUpdate || toGitHub) && !ModVersion.IsNoBump(bumpLevel.Value) && VersionWentOut();
             return bump ? ModVersion.Bump(OriginalVersion, ModVersion.ParseLevel(bumpLevel.Value)) : OriginalVersion;
         }
 
+        /// <summary>Whether the version already reached a target checked here. Each target answers from its own record, so a version only Steam got is not "gone out" for a GitHub-only publish (it would be skipped over, never released).</summary>
         private bool VersionWentOut()
         {
-            if (ModChangelog.IsStamped(contentFolder, OriginalVersion)) return true;
-            try { return PublishedState.VersionWentOut(ModDetails.WorkshopId(mod), OriginalVersion); }
-            catch (Exception ex)
+            return (toSteam && WentOutToSteam()) || (toGitHub && WentOutToGitHub());
+        }
+
+        private bool WentOutToSteam()
+        {
+            try
             {
-                DW2ModLauncher.Core.Diagnostics.Logger.LogException("Read the recorded version", ex);
-                return false;
+                string id = ModDetails.WorkshopId(mod);
+                if (id != null && PublishedState.Load(id) != null) return PublishedState.VersionWentOut(id, OriginalVersion);
             }
+            catch (Exception ex) { DW2ModLauncher.Core.Diagnostics.Logger.LogException("Read the recorded version", ex); return false; }
+            return ModChangelog.IsStamped(contentFolder, OriginalVersion);
+        }
+
+        private bool WentOutToGitHub()
+        {
+            try
+            {
+                PublishedManifest record = string.IsNullOrWhiteSpace(mod.Uid) ? null : PublishedState.LoadGitHub(mod.Uid);
+                if (record != null) return record.Version == null || record.Version.Trim() == (OriginalVersion ?? "").Trim();
+            }
+            catch (Exception ex) { DW2ModLauncher.Core.Diagnostics.Logger.LogException("Read the recorded release version", ex); return false; }
+            return ModChangelog.IsStamped(contentFolder, OriginalVersion);
         }
 
         /// <summary>A policy change replaces the proposal, unless the author already typed their own version.</summary>
@@ -1043,6 +1058,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool HasBlockedReason { get { return PublishBlockedReason.Length > 0; } }
         private void RaiseTargets()
         {
+            // The next version depends on which targets already hold the current one.
+            if (bumpLevel != null) Repropose();
             Raise(nameof(ToSteam)); Raise(nameof(ToGitHub)); Raise(nameof(ShowSteamFields)); Raise(nameof(ShowReleaseRepo)); Raise(nameof(ShowPublishStrip));
             Raise(nameof(PublishBlockedReason)); Raise(nameof(HasBlockedReason)); Raise(nameof(CanPrimary)); Raise(nameof(NothingToPublish));
             Raise(nameof(PrimaryButtonText)); Raise(nameof(PublishTooltip)); Raise(nameof(CanMarkUpToDate));

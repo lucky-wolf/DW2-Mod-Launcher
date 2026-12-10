@@ -71,8 +71,8 @@ namespace DW2ModLauncher.Core.Models
         public bool TrimSteamLinks { get; set; }
         /// <summary>On launching the game with unsaved mod profile edits: save them without asking (true, default), or ask.</summary>
         public bool AutoSaveProfileOnLaunch { get; set; } = true;
-        /// <summary>On exit with unsaved mod profile edits: save them without asking (true), or ask (default).</summary>
-        public bool AutoSaveProfileOnExit { get; set; }
+        /// <summary>On exit with unsaved mod profile edits: save them without asking (true, default), or ask.</summary>
+        public bool AutoSaveProfileOnExit { get; set; } = true;
         /// <summary>Before launching, delete the game's SessionActive marker so it does not ask about a crashed last session (CrashMarker). Off by default.</summary>
         public bool ClearCrashIndication { get; set; }
 
@@ -103,6 +103,8 @@ namespace DW2ModLauncher.Core.Models
 
         /// <summary>Start the game with its own --skip-splash switch, so the splash screen is not shown. Off by default.</summary>
         public bool SkipSplash { get; set; }
+        /// <summary>Which 3D engine the game is forced to use (its --use-dx11, --use-dxvk2 or --use-dxvk switch). Auto: no switch, the game decides as usual.</summary>
+        public GameGraphics Graphics { get; set; } = GameGraphics.Auto;
         /// <summary>After a successful publish: ask whether to open the item's Steam page (default), always open it, or never.</summary>
         public OpenSteamPageAfterPublish OpenSteamPageAfterPublish { get; set; } = OpenSteamPageAfterPublish.Prompt;
         /// <summary>The publish dialog's modified-files section is unfolded (folded by default; remembered).</summary>

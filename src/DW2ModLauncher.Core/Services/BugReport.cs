@@ -39,6 +39,31 @@ namespace DW2ModLauncher.Core.Services
             return string.IsNullOrWhiteSpace(gameRoot) ? null : Path.Combine(gameRoot, "data", "Logs");
         }
 
+        /// <summary>
+        /// Where the report goes when the system will not name the Downloads folder (common on Linux without a desktop portal or xdg-user-dirs, and on
+        /// Steam Deck): the XDG_DOWNLOAD_DIR line of user-dirs.dirs, else ~/Downloads, else the home folder. Null only when there is no home folder.
+        /// </summary>
+        public static string FallbackDownloads(string home, string configHome)
+        {
+            if (string.IsNullOrWhiteSpace(home)) return null;
+            try
+            {
+                string dirs = Path.Combine(string.IsNullOrWhiteSpace(configHome) ? Path.Combine(home, ".config") : configHome, "user-dirs.dirs");
+                if (File.Exists(dirs))
+                    foreach (string raw in File.ReadLines(dirs))
+                    {
+                        Match m = Regex.Match(raw.Trim(), "^XDG_DOWNLOAD_DIR\\s*=\\s*\"?([^\"]+)\"?$");
+                        if (!m.Success) continue;
+                        string path = m.Groups[1].Value.Replace("$HOME", home);
+                        if (Directory.Exists(path)) return path;
+                    }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            string downloads = Path.Combine(home, "Downloads");
+            return Directory.Exists(downloads) ? downloads : (Directory.Exists(home) ? home : null);
+        }
+
         /// <summary>A log file to read or zip: where it is, and the name it gets in the zip.</summary>
         public sealed class Source
         {

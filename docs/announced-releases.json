@@ -1,5 +1,5 @@
 {
-  "announced": "1.1.6",
-  "last": "## DW2 Mod Launcher 1.1.5\n- Fixed Mod Catalog download prompts opening behind the Browse window and crashing\n- Now has separate settings for Monitor vs. GPU to use\n\n## DW2 Mod Launcher 1.1.6\n- Republishing a version that is already out asks one question for Steam and GitHub together, not two\n- A mod error now also shows as a red note at the top of the game screen, in the same place as the ruler hint, naming the mod (with a count for repeats) and fading away\n- Copying a mod's problem from the in-game status panel marks it as seen: the mod stops showing yellow or red until it reports something new\n",
-  "recordedUtc": "2026-12-09T21:54:44+00:00"
+  "announced": "1.1.7",
+  "last": "## DW2 Mod Launcher 1.1.7\n- Settings: the Auto Detect button is now Reset in the footer and puts every setting on the page back to its default\n- Settings: choose the 3D engine the game starts with (Automatic, DirectX 11, Vulkan 2, Vulkan 1); the effective launch command shows the switch\n- Create bug report works on Linux systems that do not name a Downloads folder (falls back to ~/Downloads, then the home folder)\n",
+  "recordedUtc": "2026-12-10T15:54:07+00:00"
 }

@@ -6,36 +6,48 @@
   <ScrollViewer>
     <StackPanel Margin="26" Spacing="22" Width="830" HorizontalAlignment="Left">
 
-      <!-- Where things are -->
+      <!-- The mod catalog -->
       <StackPanel Spacing="10">
         <Border BorderBrush="{StaticResource Dw2Steel}" BorderThickness="0,0,0,1" Padding="0,0,0,4">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Classes="subheading" VerticalAlignment="Center" Text="{Binding L[SettingsSectionPaths]}" />
-            <Button Grid.Column="1" Content="{Binding L[AutoDetect]}" Command="{Binding AutoDetectCommand}" ToolTip.Tip="{Binding L[AutoDetectTooltip]}" MinWidth="125" />
-          </Grid>
+          <TextBlock Classes="subheading" Text="{Binding L[SettingsSectionCatalog]}" />
         </Border>
-        <CheckBox IsChecked="{Binding SteamEnabled}" Content="{Binding L[SettingsUseSteam]}" ToolTip.Tip="{Binding L[SettingsUseSteamTooltip]}" />
-        <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
-          <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGameRoot]}" />
-          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding GameRoot}" />
-          <Button Grid.Row="0" Grid.Column="2" Content="…" Command="{Binding BrowseGameCommand}" MinWidth="50" />
-          <TextBlock IsVisible="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsWorkshopRoot]}" />
-          <TextBox IsVisible="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="1" Text="{Binding WorkshopRoot}" />
-          <Button IsVisible="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="2" Content="…" Command="{Binding BrowseWorkshopCommand}" MinWidth="50" />
-          <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsModRoot]}" />
-          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ManagedRoot}" />
-          <Button Grid.Row="2" Grid.Column="2" Content="…" Command="{Binding BrowseManagedCommand}" MinWidth="50" />
-          <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsLogFolder]}" />
-          <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding LogFolder}" PlaceholderText="{Binding L[SettingsLogFolderPlaceholder]}" />
-          <Button Grid.Row="3" Grid.Column="2" Content="…" Command="{Binding BrowseLogFolderCommand}" MinWidth="50" />
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+          <CheckBox Grid.Column="0" IsChecked="{Binding SteamEnabled}" Content="{Binding L[SettingsUseSteam]}" ToolTip.Tip="{Binding L[SettingsUseSteamTooltip]}" />
+          <CheckBox Grid.Column="1" IsEnabled="{Binding SteamEnabled}" IsChecked="{Binding SteamHelperChecked}" Content="{Binding L[SettingsSteamHelperProcess]}" ToolTip.Tip="{Binding L[SettingsSteamHelperProcessTooltip]}" />
+        </Grid>
+        <CheckBox IsChecked="{Binding CatalogEnabled}" Content="{Binding L[SettingsCatalogEnabled]}" ToolTip.Tip="{Binding L[SettingsCatalogEnabledTooltip]}" />
+        <Grid ColumnDefinitions="170,*" ColumnSpacing="10">
+          <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsCatalogUrl]}" ToolTip.Tip="{Binding L[SettingsCatalogUrlTooltip]}" />
+          <TextBox Grid.Column="1" Text="{Binding CatalogUrl}" PlaceholderText="{Binding CatalogDefaultUrl}" ToolTip.Tip="{Binding L[SettingsCatalogUrlTooltip]}" />
         </Grid>
       </StackPanel>
+
 
       <!-- How the game is started -->
       <StackPanel Spacing="10">
         <Border BorderBrush="{StaticResource Dw2Steel}" BorderThickness="0,0,0,1" Padding="0,0,0,4">
           <TextBlock Classes="subheading" Text="{Binding L[SettingsSectionLaunch]}" />
         </Border>
+        <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+          <!-- The right edge lines up with the path boxes below: the right margin is the width of their browse button plus the gap -->
+          <TextBlock IsVisible="{Binding ShowGameMonitor}" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGameMonitor]}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
+          <ComboBox IsVisible="{Binding ShowGameMonitor}" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,0,60,0" ItemsSource="{Binding GameMonitorChoices}" SelectedIndex="{Binding GameMonitorIndex}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
+          <TextBlock IsVisible="{Binding ShowGameMonitor}" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGameVideoCard]}" ToolTip.Tip="{Binding L[SettingsGameVideoCardTooltip]}" />
+          <ComboBox IsVisible="{Binding ShowGameMonitor}" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,0,60,0" ItemsSource="{Binding GameVideoCardChoices}" SelectedIndex="{Binding GameVideoCardIndex}" ToolTip.Tip="{Binding L[SettingsGameVideoCardTooltip]}" />
+          <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGraphics]}" ToolTip.Tip="{Binding L[SettingsGraphicsTooltip]}" />
+          <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,0,60,0" ItemsSource="{Binding GraphicsChoices}" SelectedIndex="{Binding GraphicsIndex}" ToolTip.Tip="{Binding L[SettingsGraphicsTooltip]}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="10">
+          <CheckBox Grid.Row="0" Grid.Column="0" IsChecked="{Binding AutoSaveProfileOnLaunch}" Content="{Binding L[SettingsAutoSaveProfileOnLaunch]}" ToolTip.Tip="{Binding L[SettingsAutoSaveProfileOnLaunchTooltip]}" />
+          <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding AutoSaveProfileOnExit}" Content="{Binding L[SettingsAutoSaveProfileOnExit]}" ToolTip.Tip="{Binding L[SettingsAutoSaveProfileOnExitTooltip]}" />
+          <CheckBox Grid.Row="1" Grid.Column="0" IsChecked="{Binding SkipSplash}" Content="{Binding L[SettingsSkipSplash]}" ToolTip.Tip="{Binding L[SettingsSkipSplashTooltip]}" />
+          <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding ClearCrashIndication}" Content="{Binding L[SettingsClearCrashIndication]}" ToolTip.Tip="{Binding L[SettingsClearCrashIndicationTooltip]}" />
+        </Grid>
+        <StackPanel Spacing="6">
+          <TextBlock Text="{Binding L[EffectiveLaunchCommand]}" />
+          <TextBox Text="{Binding CommandPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                   MinHeight="70" Foreground="{StaticResource Dw2BlueGlow}" />
+        </StackPanel>
         <Grid ColumnDefinitions="170,*" ColumnSpacing="10">
           <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsWidgetLanguage]}" ToolTip.Tip="{Binding L[SettingsWidgetLanguageTooltip]}" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="24">
@@ -43,36 +55,26 @@
             <RadioButton GroupName="WidgetLanguage" IsChecked="{Binding WidgetLanguageFromLauncher}" Content="{Binding L[SettingsWidgetLanguageFromLauncher]}" ToolTip.Tip="{Binding L[SettingsWidgetLanguageTooltip]}" />
           </StackPanel>
         </Grid>
-        <Grid ColumnDefinitions="170,*,Auto,*" IsVisible="{Binding ShowGameMonitor}" ColumnSpacing="10">
-          <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGameMonitor]}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
-          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding GameMonitorChoices}" SelectedIndex="{Binding GameMonitorIndex}" ToolTip.Tip="{Binding L[SettingsGameMonitorTooltip]}" />
-          <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding L[SettingsGameVideoCard]}" ToolTip.Tip="{Binding L[SettingsGameVideoCardTooltip]}" />
-          <!-- The right edge lines up with the path boxes above: the right margin is the width of their browse button plus the gap -->
-          <ComboBox Grid.Column="3" HorizontalAlignment="Stretch" Margin="0,0,60,0" ItemsSource="{Binding GameVideoCardChoices}" SelectedIndex="{Binding GameVideoCardIndex}" ToolTip.Tip="{Binding L[SettingsGameVideoCardTooltip]}" />
-        </Grid>
-        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="10">
-          <CheckBox Grid.Row="0" Grid.Column="0" IsChecked="{Binding AutoSaveProfileOnLaunch}" Content="{Binding L[SettingsAutoSaveProfileOnLaunch]}" ToolTip.Tip="{Binding L[SettingsAutoSaveProfileOnLaunchTooltip]}" />
-          <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding AutoSaveProfileOnExit}" Content="{Binding L[SettingsAutoSaveProfileOnExit]}" ToolTip.Tip="{Binding L[SettingsAutoSaveProfileOnExitTooltip]}" />
-          <CheckBox Grid.Row="1" Grid.Column="0" IsChecked="{Binding ClearCrashIndication}" Content="{Binding L[SettingsClearCrashIndication]}" ToolTip.Tip="{Binding L[SettingsClearCrashIndicationTooltip]}" />
-          <CheckBox IsVisible="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="1" IsChecked="{Binding SteamHelperProcess}" Content="{Binding L[SettingsSteamHelperProcess]}" ToolTip.Tip="{Binding L[SettingsSteamHelperProcessTooltip]}" />
-          <CheckBox Grid.Row="2" Grid.Column="0" IsChecked="{Binding SkipSplash}" Content="{Binding L[SettingsSkipSplash]}" ToolTip.Tip="{Binding L[SettingsSkipSplashTooltip]}" />
-        </Grid>
-        <StackPanel Spacing="6">
-          <TextBlock Text="{Binding L[EffectiveLaunchCommand]}" />
-          <TextBox Text="{Binding CommandPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
-                   MinHeight="70" Foreground="{StaticResource Dw2BlueGlow}" />
-        </StackPanel>
       </StackPanel>
 
-      <!-- The mod catalog -->
+      <!-- Where things are -->
       <StackPanel Spacing="10">
         <Border BorderBrush="{StaticResource Dw2Steel}" BorderThickness="0,0,0,1" Padding="0,0,0,4">
-          <TextBlock Classes="subheading" Text="{Binding L[SettingsSectionCatalog]}" />
+          <TextBlock Classes="subheading" VerticalAlignment="Center" Text="{Binding L[SettingsSectionPaths]}" />
         </Border>
-        <CheckBox IsChecked="{Binding CatalogEnabled}" Content="{Binding L[SettingsCatalogEnabled]}" ToolTip.Tip="{Binding L[SettingsCatalogEnabledTooltip]}" />
-        <Grid ColumnDefinitions="170,*" ColumnSpacing="10">
-          <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsCatalogUrl]}" ToolTip.Tip="{Binding L[SettingsCatalogUrlTooltip]}" />
-          <TextBox Grid.Column="1" Text="{Binding CatalogUrl}" PlaceholderText="{Binding CatalogDefaultUrl}" ToolTip.Tip="{Binding L[SettingsCatalogUrlTooltip]}" />
+        <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+          <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsGameRoot]}" />
+          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding GameRoot}" />
+          <Button Grid.Row="0" Grid.Column="2" Content="…" Command="{Binding BrowseGameCommand}" MinWidth="50" />
+          <TextBlock IsEnabled="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsWorkshopRoot]}" />
+          <TextBox IsEnabled="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="1" Text="{Binding WorkshopRoot}" />
+          <Button IsEnabled="{Binding SteamEnabled}" Grid.Row="1" Grid.Column="2" Content="…" Command="{Binding BrowseWorkshopCommand}" MinWidth="50" />
+          <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsModRoot]}" />
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ManagedRoot}" />
+          <Button Grid.Row="2" Grid.Column="2" Content="…" Command="{Binding BrowseManagedCommand}" MinWidth="50" />
+          <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="{Binding L[SettingsLogFolder]}" />
+          <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding LogFolder}" PlaceholderText="{Binding L[SettingsLogFolderPlaceholder]}" />
+          <Button Grid.Row="3" Grid.Column="2" Content="…" Command="{Binding BrowseLogFolderCommand}" MinWidth="50" />
         </Grid>
       </StackPanel>
 

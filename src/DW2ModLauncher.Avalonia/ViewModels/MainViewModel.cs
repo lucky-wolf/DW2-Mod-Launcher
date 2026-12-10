@@ -2721,9 +2721,18 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     recordProblem = T("PublishStateRecordFailed", ("Problem", ex.Message));
                 }
                 // The same folder, now exactly as uploaded, is released on GitHub when asked. A failure here never undoes the Steam publish.
+                string releaseId = result.WorkshopId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 ReleaseReport release = editor.ToGitHub
-                    ? await ReleaseToGitHubAsync(mod, metadata, contentFolder, result.WorkshopId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), true, steps, replaceApproved)
+                    ? await ReleaseToGitHubAsync(mod, metadata, contentFolder, releaseId, true, steps, replaceApproved)
                     : null;
+                // The Steam upload stands; a failed release is offered again on the spot instead of sending the author back through the whole publish.
+                while (release != null && release.Failed)
+                {
+                    steps?.Dispose();
+                    steps = null;
+                    if (await Dialogs.ChooseAsync(release.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) != 0) break;
+                    release = await ReleaseToGitHubAsync(mod, metadata, contentFolder, releaseId, true, null, replaceApproved);
+                }
                 steps?.Dispose();
                 steps = null;
                 string url = "https://steamcommunity.com/sharedfiles/filedetails/?id=" + result.WorkshopId.Value;
@@ -2805,6 +2814,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             public bool NeedsAttention;
             /// <summary>The release exists on GitHub with these files (made now, replaced, or already there).</summary>
             public bool Released;
+            /// <summary>The release could not be made (as opposed to the author declining to replace one): worth offering "Try again".</summary>
+            public bool Failed;
         }
 
         /// <summary>
@@ -2833,10 +2844,19 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             try
             {
                 ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false);
+                // A failure is offered again on the spot; only a declined or abandoned release puts the version back.
+                bool failureShown = false;
+                while (report.Failed)
+                {
+                    failureShown = true;
+                    if (await Dialogs.ChooseAsync(report.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) != 0) break;
+                    failureShown = false;
+                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false);
+                }
                 if (!report.Released)
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    await Dialogs.ShowMessageAsync(report.Text, T("PublishTitle"));
+                    if (!failureShown) await Dialogs.ShowMessageAsync(report.Text, T("PublishTitle"));
                     SetStatus(T("PublishFailedStatus"));
                     return;
                 }
@@ -2875,12 +2895,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             string name = mod.DisplayName ?? mod.Id ?? "";
             string FailureText(string problem) => T(afterSteam ? "ReleaseFailedSteamDone" : "ReleaseFailed", ("Problem", problem));
             LauncherMeta meta = LauncherMetaReader.TryRead(mod, out string metaError);
-            if (metaError != null) return new ReleaseReport { Text = FailureText(T("ReleaseLauncherJson", ("Mod", name), ("Problem", metaError))), NeedsAttention = true };
+            if (metaError != null) return new ReleaseReport { Text = FailureText(T("ReleaseLauncherJson", ("Mod", name), ("Problem", metaError))), NeedsAttention = true, Failed = true };
             string repo = (meta?.releaseRepo ?? "").Trim();
-            if (repo.Length == 0) return new ReleaseReport { Text = FailureText(T("ReleaseNoRepo", ("Mod", name))), NeedsAttention = true };
+            if (repo.Length == 0) return new ReleaseReport { Text = FailureText(T("ReleaseNoRepo", ("Mod", name))), NeedsAttention = true, Failed = true };
             // The folder changed since the Steam upload (its Workshop id was written), so the release gets its own signature.
             string signProblem = SignForPublish(mod, contentFolder, metadata.Version);
-            if (signProblem != null) return new ReleaseReport { Text = FailureText(signProblem), NeedsAttention = true };
+            if (signProblem != null) return new ReleaseReport { Text = FailureText(signProblem), NeedsAttention = true, Failed = true };
             string work = Path.Combine(UserDataRoot.GetCache(), "Releases");
             try
             {
@@ -2926,7 +2946,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 Logger.LogException("GitHub release of " + name, ex);
                 steps?.Set(1, StepState.Failed);
-                return new ReleaseReport { Text = FailureText(ex.Message), NeedsAttention = true };
+                return new ReleaseReport { Text = FailureText(ex.Message), NeedsAttention = true, Failed = true };
             }
         }
 
@@ -3366,7 +3386,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 string inGameLanguage = WidgetLanguage.Choose(OrderedEnabledMods(), settings, out _);
                 LoaderManifest launchManifest = GameLauncher.WriteLoaderManifest(OrderedEnabledMods(), settings.LogDirectory,
                     WidgetLanguage.Strings(inGameLanguage), inGameLanguage, settings.GameRoot, gameMonitor: settings.GameMonitor, gameVideoCard: settings.GameVideoCard);
-                Process.Start(GameLauncher.BuildStartInfo(settings.GameRoot, GameLauncher.BuildArguments(LaunchMode, launchManifest.Fonts.LastOrDefault()?.Name, skipSplash: settings.SkipSplash)));
+                Process.Start(GameLauncher.BuildStartInfo(settings.GameRoot, GameLauncher.BuildArguments(LaunchMode, launchManifest.Fonts.LastOrDefault()?.Name, skipSplash: settings.SkipSplash, graphics: settings.Graphics)));
                 SetStatus(dependencyOrder.Written ? T("DistantWorlds2LaunchedAdjusted", ("Moves", string.Join(T("ListSeparator"), dependencyOrder.Moves))) : T("DistantWorlds2Launched"));
                 launchStartedUtc = DateTime.UtcNow;
                 SetGameState(GameState.Launching);
