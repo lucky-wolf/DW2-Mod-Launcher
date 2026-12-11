@@ -110,7 +110,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
             mod.UnpublishedChanges = new List<string>();
             mod.PublishedUtc = null;
             string id = ModDetails.WorkshopId(mod);
-            if (mod.IsWorkshop) return mod.PublishStatus = PublishStatus.NotApplicable;
+            if (mod.IsWorkshop || mod.NeverPublish) return mod.PublishStatus = PublishStatus.NotApplicable;
             if (id == null) return mod.PublishStatus = PublishStatus.Unpublished;
             PublishedManifest manifest = Load(id, dataRoot);
             if (manifest == null) return mod.PublishStatus = PublishStatus.Unknown;
@@ -194,7 +194,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
         {
             mod.GitHubChanges = new List<string>();
             mod.GitHubPublishedUtc = null;
-            if (mod.IsWorkshop || string.IsNullOrWhiteSpace(mod.ReleaseRepo) || string.IsNullOrWhiteSpace(mod.Uid)) return mod.GitHubStatus = PublishStatus.NotApplicable;
+            if (mod.IsWorkshop || mod.NeverPublish || string.IsNullOrWhiteSpace(mod.ReleaseRepo) || string.IsNullOrWhiteSpace(mod.Uid)) return mod.GitHubStatus = PublishStatus.NotApplicable;
             PublishedManifest manifest = LoadGitHub(mod.Uid, dataRoot);
             if (manifest == null) return mod.GitHubStatus = PublishStatus.Unknown;
             mod.GitHubPublishedUtc = manifest.PublishedUtc;

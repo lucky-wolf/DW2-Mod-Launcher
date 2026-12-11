@@ -36,6 +36,24 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void SetNeverPublish_WritesTrue_AndFalseRemovesIt()
+        {
+            LauncherMetaWriter.SetNeverPublish(folder, false);
+            Assert.False(File.Exists(FilePath));
+
+            File.WriteAllText(FilePath, "{ \"author\": \"Me\" }");
+            LauncherMetaWriter.SetNeverPublish(folder, true);
+            JsonObject root = JsonNode.Parse(File.ReadAllText(FilePath)).AsObject();
+            Assert.Equal("Me", (string)root["author"]);
+            Assert.True((bool)root["neverPublish"]);
+
+            LauncherMetaWriter.SetNeverPublish(folder, false);
+            root = JsonNode.Parse(File.ReadAllText(FilePath)).AsObject();
+            Assert.Equal("Me", (string)root["author"]);
+            Assert.False(root.ContainsKey("neverPublish"));
+        }
+
+        [Fact]
         public void SetCoordinatedWith_WritesTheListAndKeepsTheRestOfTheFile()
         {
             File.WriteAllText(FilePath, "{ \"author\": \"Me\", \"dependencies\": [ { \"mod\": \"XL\" } ] }");

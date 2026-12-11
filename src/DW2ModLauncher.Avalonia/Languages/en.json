@@ -644,6 +644,8 @@
   "SettingsPublishToTooltip": "GitHub releases: Publish offers a GitHub release and each mod's releases repository; a mod is released on GitHub only when it names one. GitHub releases need the GitHub command-line tool (gh) and your login on this computer. Publishing to the Steam Workshop is on whenever Use Steam is ticked.",
   "SettingsUseSteam": "Use Steam",
   "SettingsUseSteamTooltip": "Tick if you have the game through Steam. Steam Workshop mods are listed, checked for updates and published to, and Steam is asked about your mods. Untick if you have the game elsewhere: the launcher then never contacts Steam and ignores any Workshop folder. On Linux, starting the game from the launcher needs Steam.",
+  "PublishNeverPublish": "This mod is private and will never be released",
+  "PublishNeverPublishHint": "For a tool that stays on this computer. The list shows no publish state for it: no Steam or GitHub dot, and it never counts as unreleased or modified. Untick it to make it an ordinary mod again.",
   "PublishReleaseRepo": "GitHub releases repository",
   "PublishReleaseRepoHint": "The GitHub repository (OWNER/NAME) that holds this mod's releases for the mod catalog. Releases are made with the GitHub command-line tool (gh) and your login on this computer. Leave empty to make none.",
   "PublishReleaseRepoInvalid": "Write the repository as OWNER/NAME, for example lucky-wolf/Distant-Worlds-2-Mods.",

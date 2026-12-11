@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 1.1.8 (2026-12-11)
+- Modified only also lists mods never published to Steam
+- Edit Properties can mark a mod private, so it never shows as unreleased or modified
+
 ## 1.1.7 (2026-12-10)
 - Settings: the Auto Detect button is now Reset in the footer and puts every setting on the page back to its default
 - Settings: choose the 3D engine the game starts with (Automatic, DirectX 11, Vulkan 2, Vulkan 1); the effective launch command shows the switch

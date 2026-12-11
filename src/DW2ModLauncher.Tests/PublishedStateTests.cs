@@ -195,6 +195,14 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void Evaluate_NeverPublishHasNoStatusOnAnyChannel()
+        {
+            ModInfo tool = new ModInfo { Folder = Content, NeverPublish = true, ReleaseRepo = "o/n", Uid = "6f9619ff-8b86-d011-b42d-00c04fc964ff" };
+            Assert.Equal(PublishStatus.NotApplicable, PublishedState.Evaluate(tool, Data));
+            Assert.Equal(PublishStatus.NotApplicable, PublishedState.EvaluateGitHub(tool, Data));
+        }
+
+        [Fact]
         public void Evaluate_ReportsEachStatus()
         {
             ModInfo local = new ModInfo { Folder = Content, WorkshopId = "77" };

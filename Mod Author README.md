@@ -289,4 +289,6 @@ The Publish dialog can also send a mod to a GitHub release, to Steam, or to both
 4. Name the repository on the mod, in the Publish or Edit Properties dialog or by hand in `dw2modlauncher.json`: `"releaseRepo": "owner/name"`. The launcher also writes the mod's `uid` there, which the catalog needs.
 5. Open Publish, tick GitHub releases and publish. Publish stays disabled, with the reason shown, if GitHub is ticked without a valid repository.
 
+A local tool that will never be released can be marked private: tick *This mod is private and will never be released* in Edit Properties (or write `"neverPublish": true` in `dw2modlauncher.json`). The list then shows no publish state for it and never counts it as unreleased or modified.
+
 Optional: `tags` in `dw2modlauncher.json`, a preview image under 8 MiB, a `changelog.txt` section per version, and dependencies listed by `mod` name with `required` set. The launcher refuses a mod the catalog would reject (no author or `uid`, a dependency without a `mod` name) and says why. Limits: 2 GiB for the zip, 8 MiB for the preview.

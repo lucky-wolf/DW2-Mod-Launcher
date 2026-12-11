@@ -302,6 +302,7 @@
             <TextBox Grid.Column="2" IsVisible="{Binding ShowReleaseRepo}" Text="{Binding ReleaseRepo}" PlaceholderText="owner/name" ToolTip.Tip="{Binding L[PublishReleaseRepoHint]}" />
           </Grid>
         </Grid>
+        <CheckBox IsVisible="{Binding ShowNeverPublish}" IsChecked="{Binding NeverPublish}" Content="{Binding L[PublishNeverPublish]}" ToolTip.Tip="{Binding L[PublishNeverPublishHint]}" />
         <TextBlock IsVisible="{Binding ReleaseRepoInvalid}" Text="{Binding L[PublishReleaseRepoInvalid]}" Foreground="Orange" TextWrapping="Wrap" />
         <TextBlock IsVisible="{Binding HasBlockedReason}" Text="{Binding PublishBlockedReason}" Foreground="Orange" TextWrapping="Wrap" />
       </StackPanel>

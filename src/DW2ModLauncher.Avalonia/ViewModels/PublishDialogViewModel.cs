@@ -202,6 +202,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             savedDependenciesKey = DependenciesKey();
             savedReleaseRepo = mod.ReleaseRepo ?? "";
             releaseRepo = savedReleaseRepo;
+            savedNeverPublish = mod.NeverPublish;
+            neverPublish = savedNeverPublish;
             savedTags = new List<string>(mod.Tags ?? new List<string>());
             tagNames = new List<string>(savedTags);
             // what the tag picker offers: the suggested words, the tags of the mods installed, and the catalog's (once Browse has loaded it)
@@ -622,9 +624,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public RelayCommand BrowsePreviewCommand { get; }
         public RelayCommand EditDescriptionFileCommand { get; }
 
+        /// <summary>Bumped whenever the preview file's bytes are replaced, so choosing a different image that ends up under the same file name still counts as a change.</summary>
+        private int previewStamp;
+
         private string FieldsSnapshot()
         {
-            return string.Join("", new[] { title, version, previewImage, shortDescription, bumpLevel.Value }.Select(x => (x ?? "").Trim())) + "\n" + Compatible.Key + "\n" + string.Join("\n", tagNames) + "\n" + DependenciesKey() + "\n" + (releaseRepo ?? "").Trim();
+            return string.Join("", new[] { title, version, previewImage, shortDescription, bumpLevel.Value }.Select(x => (x ?? "").Trim())) + "\n" + previewStamp + "\n" + Compatible.Key + "\n" + string.Join("\n", tagNames) + "\n" + DependenciesKey() + "\n" + (releaseRepo ?? "").Trim() + "\n" + neverPublish;
         }
 
         // The "Dependencies" list: dw2modlauncher.json "dependencies" as it stands in the dialog (copies), and its key as last read or saved.
@@ -714,6 +719,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private readonly List<string> tagNames;
         private readonly List<string> knownTags;
         private string savedReleaseRepo;
+        private bool savedNeverPublish;
+        private bool neverPublish;
         private string releaseRepo;
         private readonly bool githubEnabled;
         private readonly bool steamEnabled;
@@ -1017,6 +1024,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
         /// <summary>The GitHub repository (OWNER/NAME) that holds this mod's releases for the catalog; empty for none. Saved in dw2modlauncher.json.</summary>
         public string ReleaseRepo { get { return releaseRepo; } set { if (Set(ref releaseRepo, value ?? "")) { Raise(nameof(CanRelease)); Raise(nameof(ReleaseRepoInvalid)); RaiseTargets(); RaiseModified(); } } }
+        /// <summary>The mod is a local tool that will never be released: the list shows no publish state for it. Edit Properties only; saved in dw2modlauncher.json.</summary>
+        public bool NeverPublish { get { return neverPublish; } set { if (Set(ref neverPublish, value)) RaiseModified(); } }
+        public bool ShowNeverPublish { get { return propertiesOnly; } }
         public bool CanRelease { get { return GitHubReleaseHost.IsRepo((releaseRepo ?? "").Trim()); } }
         public bool ReleaseRepoInvalid { get { return (releaseRepo ?? "").Trim().Length > 0 && !CanRelease; } }
         /// <summary>Where this publish goes. Both start as the Settings choice and can be changed for this one publish; Edit Properties has neither.</summary>
@@ -1036,7 +1046,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool ShowSteamTarget { get { return ShowTargets && steamEnabled; } }
         public bool ShowGitHubTarget { get { return ShowTargets && githubEnabled; } }
         /// <summary>The fixed strip above the footer: the targets (and the repository box); in Edit Properties just the repository box, and nothing when GitHub is off.</summary>
-        public bool ShowPublishStrip { get { return ShowTargets || ShowReleaseRepo; } }
+        public bool ShowPublishStrip { get { return ShowTargets || ShowReleaseRepo || ShowNeverPublish; } }
         /// <summary>GitHub publishing is switched on in Settings; off hides the GitHub box and the repository.</summary>
         public bool GitHubEnabled { get { return githubEnabled; } }
         /// <summary>The Workshop id and visibility only matter when the publish goes to Steam (Edit Properties always shows them).</summary>
@@ -1237,7 +1247,21 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 rememberArtFolder?.Invoke(lastArtFolder);
             }
             string local = await MakeLocalPreviewAsync(picked);
-            if (local != null) PreviewImage = DW2ModLauncher.Core.Services.ModFileImporter.RelativePath(contentFolder, local);
+            if (local == null) return;
+            // The pick is the newest decision about the cover art. A copy keeps the source file's old time, and a file already in the mod keeps its own,
+            // so the repo sync (which lets the newer copy win) would put the repo's older art back over it. Stamp it now.
+            try { File.SetLastWriteTimeUtc(local, DateTime.UtcNow); }
+            catch (Exception ex) { DW2ModLauncher.Core.Diagnostics.Logger.LogException("Stamp preview image time", ex); }
+            string relative = DW2ModLauncher.Core.Services.ModFileImporter.RelativePath(contentFolder, local);
+            if (string.Equals(relative, previewImage, StringComparison.Ordinal))
+            {
+                // Same name as before, so the box does not change; the file behind it did.
+                previewStamp++;
+                Raise(nameof(PreviewImageSize));
+                RefreshStrayImages();
+                RaiseModified();
+            }
+            else PreviewImage = relative;
         }
 
         /// <summary>
@@ -1428,6 +1452,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 catch (Exception ex)
                 {
                     DW2ModLauncher.Core.Diagnostics.Logger.LogException("Write dw2modlauncher.json tags", ex);
+                    return ex.Message;
+                }
+            }
+            if (neverPublish != savedNeverPublish)
+            {
+                try { LauncherMetaWriter.SetNeverPublish(mod.Folder, neverPublish); savedNeverPublish = neverPublish; }
+                catch (Exception ex)
+                {
+                    DW2ModLauncher.Core.Diagnostics.Logger.LogException("Write dw2modlauncher.json neverPublish", ex);
                     return ex.Message;
                 }
             }
