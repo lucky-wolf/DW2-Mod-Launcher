@@ -591,6 +591,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public List<BundleRow> BundleRows { get; }
 
         /// <summary>Null when saving loses nothing; otherwise the OK/Cancel question about the missing bundles that saving removes from mod.json.</summary>
+        /// <summary>The bundles mod.json lists that the folder does not hold.</summary>
+        public IReadOnlyList<string> MissingBundles { get { return missingBundles; } }
         public string MissingBundlesQuestion { get { return missingBundles.Count == 0 ? null : L.Format("PublishBundlesRemoveConfirm", ("Bundles", string.Join("\n", missingBundles))); } }
 
         private BundleRow BundleRowFor(string name, LocalizedStrings l)
@@ -921,6 +923,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public string PreviewImage { get { return previewImage; } set { if (Set(ref previewImage, value)) { Raise(nameof(PreviewImageSize)); RefreshStrayImages(); RaiseModified(); } } }
 
         /// <summary>Loose images in the mod folder other than the preview: unused by the mod, yet uploaded with it.</summary>
+        public int StrayImageCount { get { return strayImages.Count; } }
         public bool HasStrayImages { get { return strayImages.Count > 0; } }
         public string StrayImagesWarning { get { return L.Format("PublishStrayImagesWarning", ("Count", strayImages.Count)); } }
         public string StrayImagesTooltip { get { return string.Join("\n", strayImages); } }
@@ -1143,6 +1146,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return typed.Count > 0 ? typed : ModChangelog.LatestChanges(contentFolder, (version ?? "").Trim());
         }
 
+        /// <summary>The sentence saying a description, as it would be sent (placeholders filled in), is more than Steam accepts.</summary>
+        public static string DescriptionTooLongText(LocalizedStrings l, string expanded, string file)
+        {
+            return l.Format("PublishDescriptionTooLong", ("File", file), ("Size", SteamDescriptionLimit.Size(expanded)), ("Max", SteamDescriptionLimit.MaxBytes), ("Over", SteamDescriptionLimit.Over(expanded)));
+        }
+
         /// <summary>Sends the description box to the item's Steam page and nothing else (no content, title, preview or visibility).</summary>
         private async Task PushSteamDescriptionAsync()
         {
@@ -1161,10 +1170,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 lastFileText = ModDescriptionFile.ReadFile(contentFolder, descriptionFileName);
                 savedDescription = description;
                 RaiseModified();
+                // the placeholders ({version}, {date}) are filled in on the way to Steam, as in a full publish
+                string expanded = DescriptionTokens.Expand(description, (version ?? "").Trim(), DateTime.Now, LatestChangesForDescription(), DescriptionTokens.StoredAuthorKeyFingerprint);
+                if (SteamDescriptionLimit.Over(expanded) > 0)
+                {
+                    await dialogs.ShowMessageAsync(DescriptionTooLongText(L, expanded, descriptionFileName), "DW2 Mod Launcher");
+                    return;
+                }
                 ModPublishRequest request = new ModPublishRequest
                 {
-                    // the placeholders ({version}, {date}) are filled in on the way to Steam, as in a full publish
-                    Description = DescriptionTokens.Expand(description, (version ?? "").Trim(), DateTime.Now, LatestChangesForDescription(), DescriptionTokens.StoredAuthorKeyFingerprint),
+                    Description = expanded,
                     DescriptionOnly = true,
                     ExistingWorkshopId = long.Parse(workshopId)
                 };

@@ -108,6 +108,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             BrowseCatalogCommand = new RelayCommand(() => Dialogs.ShowCatalogAsync(new CatalogViewModel(this)));
             ChooseGameFolderCommand = new RelayCommand(ChooseGameFolderAsync);
             RefreshCommand = new RelayCommand(() => { Refresh(); var _ = RefreshSteamStatusAsync(); var __ = CheckEnabledTrustAsync(); });
+            L.PropertyChanged += delegate { RaiseGroupTooltips(); };
             ClearCommand = new RelayCommand(ClearAsync);
             EnableAllCommand = new RelayCommand(EnableAllAsync);
             PlayCommand = new RelayCommand(PlayOrStopAsync, () => gameState != GameState.Launching);
@@ -135,18 +136,18 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CreateBugReportCommand = new RelayCommand(CreateBugReportAsync);
             OpenSteamPageCommand = new RelayCommand(OpenSteamPage, () => SteamPageId(selectedRow) != null);
             OpenDocsCommand = new RelayCommand(OpenDocsAsync, () => selectedRow != null && selectedRow.Mod.IncludedDocuments != null && selectedRow.Mod.IncludedDocuments.Count > 0);
-            ModSettingsCommand = new RelayCommand(OpenModSettingsAsync, () => HasModSettings(selectedRow));
-            PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !selectedRow.Mod.IsWorkshop && !publishRunning);
-            EditPropertiesCommand = new RelayCommand(() => EditPropertiesAsync(selectedRow.Mod), () => selectedRow != null && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
-            MarkUpToDateCommand = new RelayCommand(MarkUpToDateAsync, () => selectedRow != null && MarkChannels(selectedRow.Mod) != PublishChannels.None);
+            ModSettingsCommand = new RelayCommand(OpenModSettingsAsync, () => SelectedRows.Count <= 1 && HasModSettings(selectedRow));
+            PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 || !selectedRow.Mod.IsWorkshop));
+            EditPropertiesCommand = new RelayCommand(() => EditPropertiesAsync(selectedRow.Mod), () => selectedRow != null && SelectedRows.Count <= 1 && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
+            MarkUpToDateCommand = new RelayCommand(MarkUpToDateAsync, () => selectedRow != null && SelectedRows.Any(r => MarkChannels(r.Mod) != PublishChannels.None));
             CheckLauncherUpdateCommand = new RelayCommand(() => CheckForLauncherUpdateAsync(true));
             CheckUpdatesCommand = new RelayCommand(() => BeginWorkshopUpdateCheck(true), () => !updateCheckRunning && workshopMods.Count > 0);
-            CreateModCommand = new RelayCommand(CreateModAsync);
-            DeleteModCommand = new RelayCommand(DeleteModAsync, () => selectedRow != null && LocalModManager.CanDelete(selectedRow.Mod, settings.ManagedModsRoot));
-            UnsubscribeCommand = new RelayCommand(UnsubscribeAsync, () => selectedRow != null && SteamEnabled && selectedRow.Mod.IsWorkshop && SteamPageId(selectedRow) != null && !IsGameRunning && !unsubscribeRunning);
-            AddTranslationCommand = new RelayCommand(AddTranslationAsync, () => selectedRow != null && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
-            RenameModCommand = new RelayCommand(RenameModAsync, () => selectedRow != null && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
-            NewIdentityCommand = new RelayCommand(NewIdentityAsync, () => selectedRow != null && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
+            CreateModCommand = new RelayCommand(CreateModAsync, () => SelectedRows.Count <= 1);
+            DeleteModCommand = new RelayCommand(DeleteModAsync, () => selectedRow != null && SelectedRows.Any(r => LocalModManager.CanDelete(r.Mod, settings.ManagedModsRoot)));
+            UnsubscribeCommand = new RelayCommand(UnsubscribeAsync, () => selectedRow != null && SelectedRows.Count <= 1 && SteamEnabled && selectedRow.Mod.IsWorkshop && SteamPageId(selectedRow) != null && !IsGameRunning && !unsubscribeRunning);
+            AddTranslationCommand = new RelayCommand(AddTranslationAsync, () => selectedRow != null && SelectedRows.Count <= 1 && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
+            RenameModCommand = new RelayCommand(RenameModAsync, () => selectedRow != null && SelectedRows.Count <= 1 && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
+            NewIdentityCommand = new RelayCommand(NewIdentityAsync, () => selectedRow != null && SelectedRows.Count <= 1 && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
 
             Mods.CollectionChanged += delegate { if (!populating) SyncVisibleMods(); };
             PathDetector.Detect(settings, false);
@@ -1749,14 +1750,21 @@ namespace DW2ModLauncher.Avalonia.ViewModels
 
         // ---- creating and deleting local mods
 
-        /// <summary>Disables every mod by writing an empty load order to mods.json (refused while the game runs).</summary>
+        /// <summary>Disables every mod by writing an empty load order to mods.json, or only the mods picked in the list when several are (refused while the game runs).</summary>
         private async Task ClearAsync()
         {
             if (modOrder.Order == null || modOrder.Order.Count == 0) return;
             if (GameProcess.IsRunning(settings.GameRoot)) { await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher"); return; }
+            List<string> keep = new List<string>();
+            if (SelectedRows.Count > 1)
+            {
+                HashSet<string> picked = new HashSet<string>(SelectedRows.Select(r => r.Mod.ActiveToken).Where(t => !string.IsNullOrWhiteSpace(t)), StringComparer.OrdinalIgnoreCase);
+                keep = modOrder.Order.Where(t => !picked.Contains(t)).ToList();
+                if (keep.Count == modOrder.Order.Count) return;
+            }
             try
             {
-                ModOrderStore.Write(ModsJsonPath(), new List<string>());
+                ModOrderStore.Write(ModsJsonPath(), keep);
                 Refresh();
                 SetStatus(T("DW2ModSettingsSaved"));
             }
@@ -1767,13 +1775,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
-        /// <summary>Enables every listed mod by appending the ones not yet in mods.json to the load order (existing order kept).</summary>
+        /// <summary>Enables every listed mod (or only the mods picked in the list when several are) by appending the ones not yet in mods.json to the load order (existing order kept).</summary>
         private async Task EnableAllAsync()
         {
             if (modOrder.ReadFailed) { await Dialogs.ShowMessageAsync(T("ModsJsonInvalidWarning"), "DW2 Mod Launcher"); return; }
             if (GameProcess.IsRunning(settings.GameRoot)) { await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher"); return; }
             List<string> order = new List<string>(modOrder.Order ?? new List<string>());
-            foreach (ModInfo mod in Mods.Select(r => r.Mod))
+            foreach (ModInfo mod in (SelectedRows.Count > 1 ? SelectedRows : Mods).Select(r => r.Mod))
                 if (!string.IsNullOrWhiteSpace(mod.ActiveToken) && !order.Contains(mod.ActiveToken, StringComparer.OrdinalIgnoreCase)) order.Add(mod.ActiveToken);
             if (order.Count == (modOrder.Order?.Count ?? 0)) return;
             try
@@ -2063,6 +2071,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private async Task MarkUpToDateAsync()
         {
             if (selectedRow == null) return;
+            if (SelectedRows.Count > 1)
+            {
+                await MarkManyUpToDateAsync();
+                return;
+            }
             ModInfo mod = selectedRow.Mod;
             string name = mod.DisplayName ?? mod.Id ?? Path.GetFileName(mod.Folder);
             PublishChannels channels = MarkChannels(mod);
@@ -2096,9 +2109,110 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             SetStatus(T("MarkedUpToDateStatus", ("Mod", name)));
         }
 
+        /// <summary>Mark Up to Date for every picked mod that has something to mark: one question for all, one report.</summary>
+        private async Task MarkManyUpToDateAsync()
+        {
+            List<(ModInfo Mod, string Name, PublishChannels Channels)> targets = SelectedRows
+                .Select(r => (r.Mod, r.Mod.DisplayName ?? r.Mod.Id ?? Path.GetFileName(r.Mod.Folder), MarkChannels(r.Mod)))
+                .Where(t => t.Item3 != PublishChannels.None).ToList();
+            if (targets.Count == 0)
+            {
+                await Dialogs.ShowMessageAsync(T("MarkUpToDateManyNothing"), "DW2 Mod Launcher");
+                return;
+            }
+            if (!await Dialogs.ConfirmAsync(T("ConfirmMarkUpToDateMany", ("Count", targets.Count), ("Mods", string.Join("\n", targets.Select(t => t.Name)))), T("MarkUpToDate"), T("MarkUpToDate"), T("Cancel"))) return;
+            List<string> problems = new List<string>();
+            foreach ((ModInfo mod, string name, PublishChannels channels) in targets)
+            {
+                string folder = mod.ContentRoot ?? mod.Folder;
+                List<(PublishChannels Channel, Exception Error)> failures = MarkUpToDate.Apply(mod, channels, folder);
+                foreach ((PublishChannels channel, Exception error) in failures)
+                {
+                    Logger.LogException("Mark " + name + " up to date (" + channel + ")", error);
+                    problems.Add(name + ": " + error.Message);
+                }
+                Logger.Log("Mark up to date", name + ": recorded " + folder + " as what " + (channels & ~failures.Aggregate(PublishChannels.None, (all, f) => all | f.Channel)) + " has");
+                FreshenPublishState(mod);
+                if (failures.Count > 0) continue;
+                List<string> still = new List<string>();
+                if (channels.HasFlag(PublishChannels.Steam) && mod.PublishStatus != PublishStatus.Current) still.AddRange(mod.UnpublishedChanges);
+                if (channels.HasFlag(PublishChannels.GitHub) && mod.GitHubStatus != PublishStatus.Current) still.AddRange(mod.GitHubChanges);
+                if (still.Count > 0) problems.Add(T("MarkUpToDateStillChanged", ("Mod", name), ("Files", string.Join("\n", still.Distinct()))));
+            }
+            ShowDetails();
+            if (problems.Count > 0)
+            {
+                await Dialogs.ShowMessageAsync(T("MarkUpToDateFailed", ("Problem", string.Join("\n\n", problems))), "DW2 Mod Launcher");
+                return;
+            }
+            SetStatus(T("MarkedUpToDateManyStatus", ("Count", targets.Count)));
+        }
+
+        /// <summary>Takes one local mod out of mods.json, settings and trust, and deletes its folder. Returns what went wrong (a sentence), or null when it is gone.</summary>
+        private string DeleteOne(ModInfo mod)
+        {
+            try
+            {
+                // Take it out of mods.json first so DW2 is never left pointing at a folder that no longer exists.
+                if (IsSelected(mod))
+                {
+                    SetEnabledResult result = ModLibrary.SetEnabled(mod, false, settings, modOrder);
+                    if (result.Outcome != SetEnabledOutcome.Saved)
+                    {
+                        string reason = result.Outcome == SetEnabledOutcome.ModsJsonInvalid ? T("ModsJsonInvalidWarning")
+                            : result.Error != null ? result.Error.Message : T("ModsJsonERROR");
+                        return T("DeleteModFailed", ("Problem", reason));
+                    }
+                }
+                settings.SelectedMods.Remove(mod.Key);
+                SaveSettings();
+                LocalModManager.Delete(mod, settings.ManagedModsRoot);
+                // Deleting a mod forgets the trust given to it, without asking: downloading it again asks again.
+                if (CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.Uid) + CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.ActiveToken) > 0) SaveSettings();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Delete local Mod", ex);
+                return T("DeleteModFailed", ("Problem", ex.Message));
+            }
+        }
+
+        /// <summary>Deletes every picked mod that can be deleted, after one question naming them all.</summary>
+        private async Task DeleteManyAsync()
+        {
+            List<ModInfo> mods = SelectedRows.Select(r => r.Mod).Where(m => LocalModManager.CanDelete(m, settings.ManagedModsRoot)).ToList();
+            if (mods.Count == 0) return;
+            string Name(ModInfo m) { return m.DisplayName ?? m.Id ?? Path.GetFileName(m.Folder); }
+            if (!await Dialogs.ConfirmAsync(T("ConfirmDeleteMods", ("Count", mods.Count), ("Mods", string.Join("\n", mods.Select(Name)))), T("DeleteModTitle"), T("Delete"), T("Cancel"))) return;
+            if (GameProcess.IsRunning(settings.GameRoot))
+            {
+                await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher");
+                return;
+            }
+            List<string> problems = new List<string>();
+            foreach (ModInfo mod in mods)
+            {
+                string problem = DeleteOne(mod);
+                if (problem != null) problems.Add(Name(mod) + ": " + problem);
+            }
+            Refresh();
+            if (problems.Count > 0)
+            {
+                await Dialogs.ShowMessageAsync(T("DeleteModsFailed", ("Problems", string.Join("\n\n", problems))), "DW2 Mod Launcher");
+                return;
+            }
+            SetStatus(T("ModsDeletedStatus", ("Count", mods.Count)));
+        }
+
         private async Task DeleteModAsync()
         {
             if (selectedRow == null) return;
+            if (SelectedRows.Count > 1)
+            {
+                await DeleteManyAsync();
+                return;
+            }
             ModInfo mod = selectedRow.Mod;
             if (!LocalModManager.CanDelete(mod, settings.ManagedModsRoot)) return;
             string name = mod.DisplayName ?? mod.Id ?? Path.GetFileName(mod.Folder);
@@ -2111,35 +2225,14 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher");
                 return;
             }
-            try
+            string problem = DeleteOne(mod);
+            Refresh();
+            if (problem != null)
             {
-                // Take it out of mods.json first so DW2 is never left pointing at a folder that no longer exists.
-                if (IsSelected(mod))
-                {
-                    SetEnabledResult result = ModLibrary.SetEnabled(mod, false, settings, modOrder);
-                    if (result.Outcome != SetEnabledOutcome.Saved)
-                    {
-                        string reason = result.Outcome == SetEnabledOutcome.ModsJsonInvalid ? T("ModsJsonInvalidWarning")
-                            : result.Error != null ? result.Error.Message : T("ModsJsonERROR");
-                        await Dialogs.ShowMessageAsync(T("DeleteModFailed", ("Problem", reason)), "DW2 Mod Launcher");
-                        Refresh();
-                        return;
-                    }
-                }
-                settings.SelectedMods.Remove(mod.Key);
-                SaveSettings();
-                LocalModManager.Delete(mod, settings.ManagedModsRoot);
-                // Deleting a mod forgets the trust given to it, without asking: downloading it again asks again.
-                if (CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.Uid) + CatalogTrust.Revoke(settings.TrustedCatalogMods, mod.ActiveToken) > 0) SaveSettings();
-                Refresh();
-                SetStatus(T("ModDeletedStatus", ("Mod", name)));
+                await Dialogs.ShowMessageAsync(problem, "DW2 Mod Launcher");
+                return;
             }
-            catch (Exception ex)
-            {
-                Logger.LogException("Delete local Mod", ex);
-                await Dialogs.ShowMessageAsync(T("DeleteModFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
-                Refresh();
-            }
+            SetStatus(T("ModDeletedStatus", ("Mod", name)));
         }
 
         /// <summary>Unsubscribes the account from the selected Steam Workshop mod; Steam then removes the files on its own schedule.</summary>
@@ -2447,18 +2540,78 @@ namespace DW2ModLauncher.Avalonia.ViewModels
 
         private async Task PublishAsync()
         {
-            if (selectedRow == null || publishRunning) return;
-            ModInfo mod = selectedRow.Mod;
-            if (mod.IsWorkshop || string.IsNullOrWhiteSpace(mod.ModJsonPath))
+            if (selectedRow == null || publishRunning || batchRunning) return;
+            if (SelectedRows.Count > 1)
             {
-                await Dialogs.ShowMessageAsync(T("PublishNotLocalMod"), "DW2 Mod Launcher");
+                await PublishBatchAsync();
                 return;
             }
-            if (string.IsNullOrWhiteSpace(settings.AuthorName))
+            (PublishPlan plan, string problem) = await PreparePublishAsync(selectedRow.Mod, true);
+            if (plan == null)
             {
-                await Dialogs.ShowMessageAsync(T("PublishNeedsAuthor"), "DW2 Mod Launcher");
+                await Dialogs.ShowMessageAsync(problem, "DW2 Mod Launcher");
                 return;
             }
+            bool accepted = await Dialogs.EditPublishAsync(plan.Editor);
+            ForgetVisibility(plan.Mod);
+            if (!accepted) return;
+            await RunPublishAsync(plan, false);
+        }
+
+        /// <summary>An upload that created the item but failed afterwards: keep its id in mod.json and in the plan, so a retry updates that item instead of making a second one.</summary>
+        private static void RememberCreatedItem(PublishPlan plan, long id)
+        {
+            ModJsonWorkshopIdWriter.Write(plan.Mod.ModJsonPath, id);
+            plan.Mod.WorkshopId = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            plan.IsUpdate = true;
+        }
+
+        /// <summary>Everything a publish of one mod needs once its Publish dialog's model is built: the model holds the choices (targets, visibility, bumped version).</summary>
+        private sealed class PublishPlan
+        {
+            public ModInfo Mod;
+            public ModPublishMetadata Metadata;
+            public PublishDialogViewModel Editor;
+            public bool IsUpdate;
+            public string BumpKey;
+        }
+
+        /// <summary>What a publish came to; <see cref="Text"/> is what the author should read (null when there is nothing to say).</summary>
+        private sealed class PublishOutcome
+        {
+            public bool Published;
+            public bool NeedsAttention;
+            public string Text;
+            public static PublishOutcome Stopped() { return new PublishOutcome(); }
+            public static PublishOutcome Failure(string text) { return new PublishOutcome { Text = text, NeedsAttention = true }; }
+        }
+
+        /// <summary>Stands in for the steps box during a batch, whose own progress window already shows where it is.</summary>
+        private sealed class SilentSteps : IStepsHandle
+        {
+            public void Set(int index, StepState state) { }
+            public void HideCancel() { }
+            public void Dispose() { }
+        }
+
+        /// <summary>Lets the window repaint: the scan below does long stretches of work on the UI thread.</summary>
+        private static Task LetUiPaintAsync()
+        {
+            return Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask();
+        }
+
+        /// <summary>Reports a failure: a single publish shows it in a dialog, a batch collects it for its summary.</summary>
+        private async Task<PublishOutcome> StopWithMessageAsync(bool batch, string text)
+        {
+            if (!batch) await Dialogs.ShowMessageAsync(text, "DW2 Mod Launcher");
+            return PublishOutcome.Failure(text);
+        }
+
+        /// <summary>Builds the Publish dialog's model for a mod without showing it. Returns the plan, or null and why the mod cannot be published.</summary>
+        private async Task<(PublishPlan Plan, string Problem)> PreparePublishAsync(ModInfo mod, bool refreshSteam)
+        {
+            if (mod.IsWorkshop || string.IsNullOrWhiteSpace(mod.ModJsonPath)) return (null, T("PublishNotLocalMod"));
+            if (string.IsNullOrWhiteSpace(settings.AuthorName)) return (null, T("PublishNeedsAuthor"));
             ModPublishMetadata metadata;
             try
             {
@@ -2468,10 +2621,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             catch (Exception ex)
             {
                 Logger.LogException("Read mod.json for publish", ex);
-                await Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher");
-                return;
+                return (null, ex.Message);
             }
-            if (!string.IsNullOrWhiteSpace(mod.WorkshopId))
+            if (refreshSteam && !string.IsNullOrWhiteSpace(mod.WorkshopId))
             {
                 // The item may have been deleted on Steam since the last check; if so the id is erased and this becomes a new publish.
                 string folder = mod.Folder;
@@ -2489,12 +2641,27 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             catch (IOException ex)
             {
                 Logger.LogException("Open publish dialog", ex);
-                await Dialogs.ShowMessageAsync(T("ModFolderUnreadable", ("Problem", ex.Message)), "DW2 Mod Launcher");
-                return;
+                return (null, T("ModFolderUnreadable", ("Problem", ex.Message)));
             }
-            bool accepted = await Dialogs.EditPublishAsync(editor);
-            ForgetVisibility(mod);
-            if (!accepted) return;
+            return (new PublishPlan { Mod = mod, Metadata = metadata, Editor = editor, IsUpdate = isUpdate, BumpKey = bumpKey }, null);
+        }
+
+        /// <summary>
+        /// The publish after the dialog was accepted. In a <paramref name="batch"/> the dialog never showed, so its choices are committed here and
+        /// nothing is asked or announced: what a single publish says in dialogs goes into the outcome instead (the batch scan has cleared every question first).
+        /// </summary>
+        private async Task<PublishOutcome> RunPublishAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null)
+        {
+            ModInfo mod = plan.Mod;
+            ModPublishMetadata metadata = plan.Metadata;
+            PublishDialogViewModel editor = plan.Editor;
+            bool isUpdate = plan.IsUpdate;
+            string bumpKey = plan.BumpKey;
+            if (batch)
+            {
+                string commitProblem = editor.Commit();
+                if (commitProblem != null) return PublishOutcome.Failure(commitProblem);
+            }
             // The version policy is remembered in the mod's dw2modlauncher.json.
             RememberBumpPolicy(mod, bumpKey, editor.BumpPolicy);
             // Accepting the dialog wrote the (possibly bumped) version to mod.json; any exit below that doesn't publish undoes it.
@@ -2510,15 +2677,14 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     && !await Dialogs.ConfirmAsync(T("PublishEmptyConfirm", ("Mod", mod.DisplayName ?? mod.Id ?? "")), "DW2 Mod Launcher", T("Yes"), T("No")))
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    return;
+                    return PublishOutcome.Stopped();
                 }
             }
 
             // Not going to Steam for this publish: no Steam checks or upload, just the identity stamp, the release and the changelog stamp.
             if (!editor.ToSteam)
             {
-                await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten);
-                return;
+                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch);
             }
 
             // Publishing a version that already went out, without raising it, replaces that version's content for everyone who has it: make sure that is meant.
@@ -2531,7 +2697,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 if (overwrite != 0)
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    return;
+                    return PublishOutcome.Stopped();
                 }
                 replaceApproved = editor.ToGitHub;
             }
@@ -2553,42 +2719,27 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                         if (shrunk == null && !await Dialogs.ConfirmAsync(T("PublishImageTooLarge", ("File", metadata.PreviewImage), ("Size", size)), "DW2 Mod Launcher", T("Yes"), T("No")))
                         {
                             RollBackVersion(mod, versionBefore, versionWritten);
-                            return;
+                            return PublishOutcome.Stopped();
                         }
                     }
                     else if (choice != 1)
                     {
                         RollBackVersion(mod, versionBefore, versionWritten);
-                        return;
+                        return PublishOutcome.Stopped();
                     }
                 }
             }
 
             // Other content files (except .bundle) over 5 MiB get the same warn-and-ask treatment.
-            const long MaxFileBytes = 5L * 1024 * 1024;
             string contentRoot = mod.ContentRoot ?? mod.Folder;
-            string previewFull = string.IsNullOrWhiteSpace(metadata.PreviewImage) ? null : Path.GetFullPath(Path.Combine(contentRoot, metadata.PreviewImage));
-            List<string> bigFiles = new List<string>();
-            try
-            {
-                foreach (string file in Directory.EnumerateFiles(contentRoot, "*", SearchOption.AllDirectories))
-                {
-                    if (previewFull != null && string.Equals(Path.GetFullPath(file), previewFull, StringComparison.OrdinalIgnoreCase)) continue;
-                    // Asset bundles are legitimately huge and publish fine.
-                    if (string.Equals(Path.GetExtension(file), ".bundle", StringComparison.OrdinalIgnoreCase)) continue;
-                    long length = new FileInfo(file).Length;
-                    if (length > MaxFileBytes)
-                        bigFiles.Add(file.Substring(contentRoot.Length).TrimStart('\\', '/') + " (" + (length / 1048576.0).ToString("0.##") + " MiB)");
-                }
-            }
-            catch (Exception ex) { Logger.LogException("Scan mod for large files", ex); }
+            List<string> bigFiles = FindBigFiles(mod, metadata);
             if (bigFiles.Count > 0)
             {
                 string list = string.Join("\n", bigFiles.Take(10)) + (bigFiles.Count > 10 ? "\n..." : "");
                 if (!await Dialogs.ConfirmAsync(T("PublishFilesTooLarge", ("Files", list)), "DW2 Mod Launcher", T("Yes"), T("No")))
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    return;
+                    return PublishOutcome.Stopped();
                 }
             }
 
@@ -2601,8 +2752,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 Logger.LogException("Stamp author and uid in " + mod.Folder, ex);
                 RollBackVersion(mod, versionBefore, versionWritten);
-                await Dialogs.ShowMessageAsync(T("AuthorStampFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
-                return;
+                return await StopWithMessageAsync(batch, T("AuthorStampFailed", ("Problem", ex.Message)));
             }
 
             string contentFolder = mod.ContentRoot ?? mod.Folder;
@@ -2617,7 +2767,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 else if (pick != 0)
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    return;
+                    return PublishOutcome.Stopped();
                 }
             }
             string newDescription;
@@ -2634,15 +2784,19 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             catch (FormatException ex)
             {
                 RollBackVersion(mod, versionBefore, versionWritten);
-                await Dialogs.ShowMessageAsync(T("PublishFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
-                return;
+                return await StopWithMessageAsync(batch, T("PublishFailed", ("Problem", ex.Message)));
+            }
+            // Steam rejects a description past its limit (the size is that of the text as sent, placeholders filled in): say so before anything goes out.
+            if (newDescription != null && SteamDescriptionLimit.Over(newDescription) > 0)
+            {
+                RollBackVersion(mod, versionBefore, versionWritten);
+                return await StopWithMessageAsync(batch, PublishDialogViewModel.DescriptionTooLongText(L, newDescription, editor.DescriptionFileName));
             }
             string signProblem = SignForPublish(mod, contentFolder, metadata.Version);
             if (signProblem != null)
             {
                 RollBackVersion(mod, versionBefore, versionWritten);
-                await Dialogs.ShowMessageAsync(signProblem, "DW2 Mod Launcher");
-                return;
+                return await StopWithMessageAsync(batch, signProblem);
             }
             publishRunning = true;
             PublishCommand.RaiseCanExecuteChanged();
@@ -2661,7 +2815,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Visibility = editor.SelectedVisibility,
                 ChangeNote = ModChangelog.ChangeNote(contentFolder, metadata.Version)
             };
-            CancellationTokenSource cancel = new CancellationTokenSource();
+            // In a batch the progress window's Cancel is this publish's Cancel.
+            CancellationTokenSource cancel = batchCancel ?? new CancellationTokenSource();
             request.Cancel = cancel.Token;
             // The new version inherits what was already reviewed for the old one (acknowledged overlaps, "Compatible with" pins), before anything goes out.
             ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), versionBefore, metadata.Version);
@@ -2673,7 +2828,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 IModPublisher publisher = ModPublisherFactory.Create(uint.Parse(SteamLocator.AppId));
                 ModPublishResult result;
                 // Stay modal until Steam answers; Cancel only appears if that takes a while.
-                steps = editor.ToGitHub ? Dialogs.ShowSteps(new[] { T("PublishRunning"), T("ReleaseRunning") }, T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
+                steps = batch ? new SilentSteps() : editor.ToGitHub ? Dialogs.ShowSteps(new[] { T("PublishRunning"), T("ReleaseRunning") }, T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
                 steps?.Set(0, StepState.Running);
                 IDisposable busy = steps == null ? Dialogs.ShowBusy(T("PublishRunning"), T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
                 try { result = await Task.Run(() => publisher.Publish(request)); }
@@ -2688,19 +2843,18 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 }
                 if (cancel.IsCancellationRequested)
                 {
-                    if (result.WorkshopId.HasValue) ModJsonWorkshopIdWriter.Write(mod.ModJsonPath, result.WorkshopId.Value);
+                    if (result.WorkshopId.HasValue) RememberCreatedItem(plan, result.WorkshopId.Value);
                     RollBackVersion(mod, versionBefore, versionWritten);
                     SetStatus(T("PublishCancelledStatus"));
-                    return;
+                    return PublishOutcome.Stopped();
                 }
                 if (!result.WorkshopId.HasValue || !string.IsNullOrEmpty(result.ErrorMessage))
                 {
                     // A created-but-failed upload still has an id: keep it so a retry updates instead of duplicating.
-                    if (result.WorkshopId.HasValue) ModJsonWorkshopIdWriter.Write(mod.ModJsonPath, result.WorkshopId.Value);
+                    if (result.WorkshopId.HasValue) RememberCreatedItem(plan, result.WorkshopId.Value);
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    await Dialogs.ShowMessageAsync(T("PublishFailed", ("Problem", result.ErrorMessage ?? "")), "DW2 Mod Launcher");
                     SetStatus(T("PublishFailedStatus"));
-                    return;
+                    return await StopWithMessageAsync(batch, T("PublishFailed", ("Problem", result.ErrorMessage ?? "")));
                 }
                 ModJsonWorkshopIdWriter.Write(mod.ModJsonPath, result.WorkshopId.Value);
                 carryOver.PruneOld();
@@ -2726,7 +2880,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     ? await ReleaseToGitHubAsync(mod, metadata, contentFolder, releaseId, true, steps, replaceApproved)
                     : null;
                 // The Steam upload stands; a failed release is offered again on the spot instead of sending the author back through the whole publish.
-                while (release != null && release.Failed)
+                while (!batch && release != null && release.Failed)
                 {
                     steps?.Dispose();
                     steps = null;
@@ -2753,6 +2907,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 string workshopId = result.WorkshopId.Value.ToString();
                 bool hasWarnings = (release != null && release.NeedsAttention) || result.NeedsWorkshopAgreement || result.LinkProblems.Count > 0 || linkPlan.Unlinkable.Count > 0 || stampProblem != null || recordProblem != null || carryOver.Problems.Count > 0
                     || (requested.HasValue && actual.HasValue && actual != requested);
+                if (batch) return new PublishOutcome { Published = true, NeedsAttention = hasWarnings, Text = hasWarnings ? message : null };
                 switch (LauncherSettings.OpenSteamPageAfterPublish)
                 {
                     case OpenSteamPageAfterPublish.Always:
@@ -2769,13 +2924,14 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                         break;
                 }
                 Refresh();
+                return new PublishOutcome { Published = true };
             }
             catch (Exception ex)
             {
                 Logger.LogException("Publish Mod to Workshop", ex);
                 RollBackVersion(mod, versionBefore, versionWritten);
-                await Dialogs.ShowMessageAsync(T("PublishFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
                 SetStatus(T("PublishFailedStatus"));
+                return await StopWithMessageAsync(batch, T("PublishFailed", ("Problem", ex.Message)));
             }
             finally
             {
@@ -2784,6 +2940,263 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 PublishCommand.RaiseCanExecuteChanged();
                 ForgetVisibility(mod);
             }
+        }
+
+        /// <summary>The content files over 5 MiB (asset bundles and the preview image excepted, which have their own rules), as "name (size)" lines.</summary>
+        private static List<string> FindBigFiles(ModInfo mod, ModPublishMetadata metadata)
+        {
+            const long MaxFileBytes = 5L * 1024 * 1024;
+            string contentRoot = mod.ContentRoot ?? mod.Folder;
+            string previewFull = string.IsNullOrWhiteSpace(metadata.PreviewImage) ? null : Path.GetFullPath(Path.Combine(contentRoot, metadata.PreviewImage));
+            List<string> bigFiles = new List<string>();
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(contentRoot, "*", SearchOption.AllDirectories))
+                {
+                    if (previewFull != null && string.Equals(Path.GetFullPath(file), previewFull, StringComparison.OrdinalIgnoreCase)) continue;
+                    // Asset bundles are legitimately huge and publish fine.
+                    if (string.Equals(Path.GetExtension(file), ".bundle", StringComparison.OrdinalIgnoreCase)) continue;
+                    long length = new FileInfo(file).Length;
+                    if (length > MaxFileBytes)
+                        bigFiles.Add(file.Substring(contentRoot.Length).TrimStart('\\', '/') + " (" + (length / 1048576.0).ToString("0.##") + " MiB)");
+                }
+            }
+            catch (Exception ex) { Logger.LogException("Scan mod for large files", ex); }
+            return bigFiles;
+        }
+
+        // ---- Publishing several mods at once
+
+        private bool batchRunning;
+        private List<ModRowViewModel> selectedRows = new List<ModRowViewModel>();
+
+        /// <summary>The rows picked in the list, in list order (the one selected row when the list holds a single pick).</summary>
+        public IReadOnlyList<ModRowViewModel> SelectedRows
+        {
+            get { return selectedRows.Count > 0 ? selectedRows : selectedRow != null ? new List<ModRowViewModel> { selectedRow } : new List<ModRowViewModel>(); }
+        }
+
+        /// <summary>Called by the list when its picks change.</summary>
+        public void SetSelectedRows(IEnumerable<ModRowViewModel> rows)
+        {
+            selectedRows = rows.Where(r => r != null).OrderBy(r => VisibleMods.IndexOf(r)).ToList();
+            // With several picks the one-mod actions step aside and the group ones (publish, mark up to date, delete) take over.
+            PublishCommand.RaiseCanExecuteChanged();
+            EditPropertiesCommand.RaiseCanExecuteChanged();
+            CreateModCommand.RaiseCanExecuteChanged();
+            DeleteModCommand.RaiseCanExecuteChanged();
+            UnsubscribeCommand.RaiseCanExecuteChanged();
+            AddTranslationCommand.RaiseCanExecuteChanged();
+            RenameModCommand.RaiseCanExecuteChanged();
+            NewIdentityCommand.RaiseCanExecuteChanged();
+            MarkUpToDateCommand.RaiseCanExecuteChanged();
+            ModSettingsCommand.RaiseCanExecuteChanged();
+            RaiseGroupTooltips();
+        }
+
+        /// <summary>The toolbar tooltips that name what a click does: for one pick (or none) the usual text, for several the count they act on.</summary>
+        public string EnableAllTooltip { get { return L[SelectedRows.Count > 1 ? "EnableSelectedTooltip" : "EnableAllModsTooltip"]; } }
+        public string ClearTooltip { get { return L[SelectedRows.Count > 1 ? "ClearSelectedTooltip" : "ClearModListTooltip"]; } }
+        public string PublishButtonTooltip { get { return SelectedRows.Count > 1 ? T("PublishManyTooltip", ("Count", SelectedRows.Count)) : L["PublishTooltip"]; } }
+        public string DeleteButtonTooltip { get { return SelectedRows.Count > 1 ? T("DeleteManyTooltip", ("Count", SelectedRows.Count)) : L["DeleteModTooltip"]; } }
+
+        private void RaiseGroupTooltips()
+        {
+            Raise(nameof(EnableAllTooltip)); Raise(nameof(ClearTooltip)); Raise(nameof(PublishButtonTooltip)); Raise(nameof(DeleteButtonTooltip));
+        }
+
+        /// <summary>
+        /// Publishes every picked mod with the choices its Publish dialog would open with, without showing any dialog. All of them are scanned first
+        /// (what the dialog would warn or ask about, plus the mod list's own warnings and errors); one problem anywhere and nothing is published, the
+        /// problems are listed, and the author deals with them first. A failure while publishing stops the run, since the next mod would most likely fail the same way.
+        /// </summary>
+        private async Task PublishBatchAsync()
+        {
+            if (batchRunning || publishRunning) return;
+            batchRunning = true;
+            publishRunning = true;
+            PublishCommand.RaiseCanExecuteChanged();
+            List<PublishPlan> plans = new List<PublishPlan>();
+            // One window lists the mods for the whole run: they tick off as they are checked, then again as each is sent. Its Cancel stops the run.
+            CancellationTokenSource cancel = new CancellationTokenSource();
+            IStepsHandle progress = null;
+            try
+            {
+                List<ModRowViewModel> rows = SelectedRows.ToList();
+                SetStatus(T("BatchPublishScanning", ("Count", rows.Count)));
+                string NameOf(ModInfo m) { return m.DisplayName ?? m.Id ?? m.Folder; }
+                progress = Dialogs.ShowSteps(rows.Select(r => NameOf(r.Mod)).ToList(), T("BatchPublishTitle"), T("Cancel"), TimeSpan.FromSeconds(1), cancel);
+                await LetUiPaintAsync();
+                if (rows.Any(r => !r.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(r.Mod.WorkshopId))) await RefreshSteamStatusAsync();
+                List<string> problems = new List<string>();
+                List<string> skipped = new List<string>();
+                List<int> planRow = new List<int>();
+                bool cancelledScan = false;
+                for (int r = 0; r < rows.Count; r++)
+                {
+                    if (cancel.IsCancellationRequested) { cancelledScan = true; break; }
+                    ModRowViewModel row = rows[r];
+                    progress.Set(r, StepState.Running);
+                    await LetUiPaintAsync();
+                    ModInfo mod = managedMods.FirstOrDefault(m => !m.IsWorkshop && !row.Mod.IsWorkshop && string.Equals(m.Folder, row.Mod.Folder, StringComparison.OrdinalIgnoreCase)) ?? row.Mod;
+                    string name = NameOf(mod);
+                    int before = problems.Count;
+                    if (mod.IsWorkshop || !CatalogAutoUpdate.IsOwn(mod, settings.AuthorName))
+                        problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", T("PublishNotLocalMod"))));
+                    else
+                    {
+                        (PublishPlan plan, string problem) = await PreparePublishAsync(mod, false);
+                        if (plan == null) problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", problem)));
+                        else if (plan.Editor.NothingToPublish) skipped.Add(name);
+                        else
+                        {
+                            foreach (string found in BatchProblems(plan, row))
+                                problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", found)));
+                            plans.Add(plan);
+                            planRow.Add(r);
+                        }
+                    }
+                    progress.Set(r, problems.Count > before ? StepState.Failed : StepState.Done);
+                }
+                if (cancelledScan)
+                {
+                    SetStatus(T("BatchPublishCancelledStatus"));
+                    return;
+                }
+                if (problems.Count > 0)
+                {
+                    progress.Dispose();
+                    progress = null;
+                    SetStatus(T("BatchPublishAborted"));
+                    await Dialogs.ShowMessageAsync(T("BatchPublishProblems", ("Problems", string.Join("\n\n", problems))), T("PublishTitle"));
+                    return;
+                }
+
+                // Checked: go back through the mods that are to be sent.
+                foreach (int r in planRow) progress.Set(r, StepState.Waiting);
+                List<string> lines = new List<string>();
+                int done = 0;
+                for (int i = 0; i < plans.Count; i++)
+                {
+                    PublishPlan plan = plans[i];
+                    string name = NameOf(plan.Mod);
+                    if (cancel.IsCancellationRequested)
+                    {
+                        lines.Add(T("BatchNotRun", ("Count", plans.Count - i)));
+                        break;
+                    }
+                    PublishOutcome outcome;
+                    // A failure is offered again on the spot: Retry tries this mod once more, Skip leaves it and carries on with the next, Cancel ends the run here.
+                    int choice = 0;
+                    while (true)
+                    {
+                        progress.Set(planRow[i], StepState.Running);
+                        SetStatus(T("BatchPublishRunning", ("Mod", name), ("Index", i + 1), ("Total", plans.Count)));
+                        await LetUiPaintAsync();
+                        try { outcome = await RunPublishAsync(plan, true, cancel); }
+                        catch (Exception ex)
+                        {
+                            Logger.LogException("Publish " + name + " in a batch", ex);
+                            outcome = PublishOutcome.Failure(ex.Message);
+                        }
+                        if (outcome.Published) { progress.Set(planRow[i], StepState.Done); break; }
+                        progress.Set(planRow[i], StepState.Failed);
+                        if (cancel.IsCancellationRequested) { choice = 2; break; }
+                        string failure = T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus")));
+                        choice = await Dialogs.ChooseAsync(failure, T("PublishTitle"), new[] { T("ReleaseRetry"), T("BatchSkip"), T("Cancel") });
+                        if (choice != 0) break;
+                    }
+                    if (outcome.Published)
+                    {
+                        done++;
+                        lines.Add(T("BatchPublishedLine", ("Mod", name), ("Version", plan.Metadata.Version)));
+                        if (outcome.Text != null) lines.Add(outcome.Text);
+                        continue;
+                    }
+                    if (choice == 1)
+                    {
+                        lines.Add(T("BatchSkippedAfterFailureLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus"))));
+                        continue;
+                    }
+                    lines.Add(T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus"))));
+                    if (i + 1 < plans.Count) lines.Add(T("BatchNotRun", ("Count", plans.Count - i - 1)));
+                    break;
+                }
+                foreach (string name in skipped) lines.Add(T("BatchSkippedLine", ("Mod", name)));
+                progress.Dispose();
+                progress = null;
+                Refresh();
+                SetStatus(T("BatchPublishDoneStatus", ("Done", done), ("Total", plans.Count)));
+                await Dialogs.ShowMessageAsync(T("BatchPublishSummary", ("Done", done), ("Total", plans.Count), ("List", string.Join("\n\n", lines))), T("PublishTitle"));
+            }
+            finally
+            {
+                progress?.Dispose();
+                foreach (PublishPlan plan in plans) ForgetVisibility(plan.Mod);
+                batchRunning = false;
+                publishRunning = false;
+                PublishCommand.RaiseCanExecuteChanged();
+            }
+        }
+
+        /// <summary>
+        /// What would stop a publish of this mod, as whole sentences: the same warnings and questions the Publish dialog raises, plus the mod list's own
+        /// warning or error mark. A single publish asks the author about these; a batch has nobody to ask, so any of them stops it.
+        /// </summary>
+        private List<string> BatchProblems(PublishPlan plan, ModRowViewModel row)
+        {
+            ModInfo mod = plan.Mod;
+            ModPublishMetadata metadata = plan.Metadata;
+            PublishDialogViewModel editor = plan.Editor;
+            string contentFolder = mod.ContentRoot ?? mod.Folder;
+            List<string> problems = new List<string>();
+            if (row != null && (row.IsCaution || row.IsConflict) && !string.IsNullOrWhiteSpace(row.HealthTip)) problems.Add(row.HealthTip);
+            if (editor.HasBlockedReason) problems.Add(editor.PublishBlockedReason);
+            if (editor.MissingBundles.Count > 0) problems.Add(T("BatchProblemMissingBundles", ("Bundles", string.Join(", ", editor.MissingBundles))));
+            if (editor.HasStrayImages) problems.Add(T("BatchProblemStrayImages", ("Count", editor.StrayImageCount)));
+            List<string> stale = editor.StaleCompatible();
+            if (stale.Count > 0) problems.Add(T("BatchProblemStaleCompatible", ("Marks", string.Join("; ", stale))));
+            List<string> unmarked = editor.UnmarkedOverlaps();
+            if (unmarked.Count > 0) problems.Add(T("BatchProblemUnmarkedOverlap", ("Mods", string.Join("; ", unmarked))));
+            if (stale.Count == 0 && unmarked.Count == 0 && editor.Compatible.HasCompatibleCaution) problems.Add(T("BatchProblemHookCaution"));
+
+            string next = (editor.Version ?? "").Trim();
+            if (editor.ReplaceDescription)
+            {
+                if (editor.ShowDescriptionEditedOnSteam) problems.Add(T("BatchProblemDescriptionEdited"));
+                else
+                {
+                    // The text as it will be sent: placeholders filled in for the version this publish makes.
+                    ModPublishMetadata asSent = new ModPublishMetadata { DisplayName = metadata.DisplayName, ShortDescription = metadata.ShortDescription, DescriptionFile = metadata.DescriptionFile, Description = metadata.Description, PreviewImage = metadata.PreviewImage, Version = next, Bundles = metadata.Bundles };
+                    try
+                    {
+                        string text = ModPublishMetadataEditor.ResolveSteamDescription(contentFolder, asSent);
+                        if (text != null && SteamDescriptionLimit.Over(text) > 0) problems.Add(PublishDialogViewModel.DescriptionTooLongText(L, text, editor.DescriptionFileName));
+                    }
+                    catch (FormatException ex) { problems.Add(T("BatchProblemDescription", ("Problem", ex.Message))); }
+                }
+            }
+
+            bool firstSteam = editor.ToSteam && !plan.IsUpdate;
+            bool firstGitHub = editor.ToGitHub && (mod.GitHubStatus == PublishStatus.Unpublished || mod.GitHubStatus == PublishStatus.Unknown);
+            if (firstSteam || firstGitHub)
+            {
+                LauncherMeta emptyMeta = LauncherMetaReader.TryRead(mod, out string emptyMetaError);
+                if (emptyMetaError == null && ReleasePackager.IsEmpty(contentFolder, emptyMeta)) problems.Add(T("BatchProblemEmpty"));
+            }
+            if (editor.ToSteam)
+            {
+                if (plan.IsUpdate && VersionAlreadyPublished(mod, next)) problems.Add(T("BatchProblemVersionPublished", ("Version", next)));
+                if (!string.IsNullOrWhiteSpace(metadata.PreviewImage))
+                {
+                    FileInfo preview = new FileInfo(Path.Combine(contentFolder, metadata.PreviewImage));
+                    if (preview.Exists && PreviewImagePlan.NeedsResize(preview.Length))
+                        problems.Add(T("BatchProblemPreviewLarge", ("File", metadata.PreviewImage), ("Size", (preview.Length / 1048576.0).ToString("0.##"))));
+                }
+                List<string> big = FindBigFiles(mod, metadata);
+                if (big.Count > 0) problems.Add(T("BatchProblemFilesLarge", ("Files", string.Join(", ", big.Take(10)) + (big.Count > 10 ? ", ..." : ""))));
+            }
+            return problems;
         }
 
         /// <summary>What the publish did to the Steam page's dependency links, as whole sentences; null when there is nothing to say.</summary>
@@ -2822,7 +3235,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// A publish that does not go to Steam (the Publish dialog's Steam box is off): stamp the author and identity, make the GitHub release,
         /// then stamp the changelog. Anything that stops the release puts the version back, as a failed Steam upload does.
         /// </summary>
-        private async Task PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten)
+        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch)
         {
             string contentFolder = mod.ContentRoot ?? mod.Folder;
             try
@@ -2834,8 +3247,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 Logger.LogException("Stamp author and uid in " + mod.Folder, ex);
                 RollBackVersion(mod, versionBefore, versionWritten);
-                await Dialogs.ShowMessageAsync(T("AuthorStampFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
-                return;
+                return await StopWithMessageAsync(batch, T("AuthorStampFailed", ("Problem", ex.Message)));
             }
             publishRunning = true;
             PublishCommand.RaiseCanExecuteChanged();
@@ -2843,22 +3255,22 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             if (carryOver.SettingsChanged) SaveSettings();
             try
             {
-                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false);
+                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? new SilentSteps() : null);
                 // A failure is offered again on the spot; only a declined or abandoned release puts the version back.
                 bool failureShown = false;
-                while (report.Failed)
+                while (!batch && report.Failed)
                 {
                     failureShown = true;
                     if (await Dialogs.ChooseAsync(report.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) != 0) break;
                     failureShown = false;
-                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false);
+                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? new SilentSteps() : null);
                 }
                 if (!report.Released)
                 {
                     RollBackVersion(mod, versionBefore, versionWritten);
-                    if (!failureShown) await Dialogs.ShowMessageAsync(report.Text, T("PublishTitle"));
+                    if (!failureShown && !batch) await Dialogs.ShowMessageAsync(report.Text, T("PublishTitle"));
                     SetStatus(T("PublishFailedStatus"));
-                    return;
+                    return PublishOutcome.Failure(report.Text);
                 }
                 carryOver.PruneOld();
                 string text = report.Text;
@@ -2875,9 +3287,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     text += "\n\n" + T("PublishCarryOverFailed", ("Problem", string.Join("\n", carryOver.Problems)));
                     attention = true;
                 }
+                if (batch) return new PublishOutcome { Published = true, NeedsAttention = attention, Text = attention ? text : null };
                 if (attention) await Dialogs.ShowMessageAsync(text, T("PublishTitle"));
                 else SetStatus(text);
                 Refresh();
+                return new PublishOutcome { Published = true };
             }
             finally
             {

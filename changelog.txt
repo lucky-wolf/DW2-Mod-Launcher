@@ -1,5 +1,10 @@
 ## Unreleased
 
+## 1.1.9 (2026-12-11)
+- Publish warns when the filled-in description is over Steam's 8000-byte limit
+- Select several mods and Publish them in one run, after a scan lists any problems; a failure offers retry, skip or cancel
+- Mark Up to Date, Delete, Enable All and Disable All work on several selected mods
+
 ## 1.1.8 (2026-12-11)
 - Modified only also lists mods never published to Steam
 - Edit Properties can mark a mod private, so it never shows as unreleased or modified
