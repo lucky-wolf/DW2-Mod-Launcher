@@ -63,6 +63,7 @@ namespace DW2ModLauncher.Avalonia.Views
                     main.RevealSelectionRequested += delegate { global::Avalonia.Threading.Dispatcher.UIThread.Post(() => ScrollToSelection(false), global::Avalonia.Threading.DispatcherPriority.Background); };
                 }
             };
+            ModList.SelectionChanged += delegate { if (DataContext is MainViewModel picked) picked.SetSelectedRows(ModList.SelectedItems.OfType<ModRowViewModel>()); };
             ModList.DoubleTapped += delegate { if (DataContext is MainViewModel m && m.ModSettingsCommand.CanExecute(null)) m.ModSettingsCommand.Execute(null); };
             DetailsToggle.Click += delegate { SetDetailsCollapsed(DetailsPane.IsVisible); RememberCollapsed(); };
             ToolbarGrid.SizeChanged += delegate { PlaceSplitter(); };
