@@ -268,7 +268,12 @@ namespace DW2ModLauncher.Avalonia.Views
             if ((e.Source as Visual)?.FindAncestorOfType<Button>(true) != null) return;
             dragRow = RowAt(e.Source as Visual);
             pressPoint = e.GetPosition(ModList);
+            // Pressed runs before the list changes its selection: a plain click on the one selected row will deselect it on release.
+            clickDeselects = dragRow != null && ModList.SelectedItems.Count == 1 && ReferenceEquals(ModList.SelectedItems[0], dragRow)
+                && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) == KeyModifiers.None;
         }
+
+        private bool clickDeselects;
 
         private void OnMoved(object sender, PointerEventArgs e)
         {
@@ -422,8 +427,11 @@ namespace DW2ModLauncher.Avalonia.Views
         {
             // Only release the capture after a real drag: doing it on a plain click cancels the enable button's own click.
             bool wasDragging = dragging;
+            ModRowViewModel pressed = dragRow;
             EndDrag(wasDragging);
             if (wasDragging) e.Pointer.Capture(null);
+            else if (clickDeselects && pressed != null && ReferenceEquals(RowAt(e.Source as Visual), pressed)) ModList.SelectedItems.Clear();
+            clickDeselects = false;
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)

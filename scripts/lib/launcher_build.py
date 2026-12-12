@@ -115,6 +115,27 @@ def require_game_closed() -> None:
     output.ok("no game holds the Loader")
 
 
+def build_due_reason(repo_root: Path, config: str = "Release") -> str | None:
+    """Why the launcher, the Loader DLL or the tests need building, or None when build.py's stamps say they are all up to date
+    (nothing they are built from changed since the last successful build and test run). Only a due build overwrites the launcher's
+    exe or the Loader DLL, so only then do the launcher and the game have to be closed."""
+    inputs = freshness.build_inputs(repo_root)
+    loader_dir = repo_root / "src" / "DW2ModLauncher.Loader"
+    exe = executable_path(repo_root, AVALONIA, config)
+    loader_built = loader_dir / "bin" / config / "net8.0" / "DW2ModLauncher.Loader.dll"
+    stamps = repo_root / "temp"
+    launcher_inputs = [p for p in inputs if loader_dir not in p.parents]
+    checks = (
+        ("the launcher", freshness.stale_reason([exe], []) or freshness.stale_reason([stamps / f"built-{config}.stamp"], launcher_inputs)),
+        ("the Loader DLL", freshness.stale_reason([stamps / f"built-{config}-loader.stamp"], inputs) or freshness.stale_reason([loader_built], [])),
+        ("the tests", freshness.stale_reason([stamps / f"validated-{config}.stamp"], inputs)),
+    )
+    for what, reason in checks:
+        if reason is not None:
+            return f"{what}: {reason}"
+    return None
+
+
 def default_ui() -> Ui:
     return AVALONIA
 

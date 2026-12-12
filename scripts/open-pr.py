@@ -182,9 +182,6 @@ def main() -> int:
     if current_branch == target:
         output.fail(f"already on '{target}' - switch to a feature branch first")
 
-    launcher_build.require_launcher_closed()
-    launcher_build.require_game_closed()
-
     output.step("gh readiness")
     github.require_gh_auth()
     output.ok("gh logged in")
@@ -205,9 +202,18 @@ def main() -> int:
         dotnet_checks.run_dotnet_restore(repo_root)
         handle_format_check(repo_root)
 
+        # Checked after the rebase, which can change sources. Only a build overwrites the launcher's exe and the Loader DLL, so only
+        # then must the launcher and the game be closed; when build.py's stamps say everything is built and tested, there is nothing to do.
         output.step("build & test")
-        dotnet_checks.run_dotnet_build(repo_root)
-        dotnet_checks.run_dotnet_test(repo_root)
+        due = launcher_build.build_due_reason(repo_root)
+        if due is None:
+            output.ok("launcher, Loader DLL and tests are up to date (built and tested since the last change); not rebuilding")
+        else:
+            print(f"  build due - {due}")
+            launcher_build.require_launcher_closed()
+            launcher_build.require_game_closed()
+            dotnet_checks.run_dotnet_build(repo_root)
+            dotnet_checks.run_dotnet_test(repo_root)
 
     # Computed before the commit so the suggested message is the release title ("Released as vX.Y.Z"), as in DW2-XL.
     pr_title = compute_pr_title(repo_root, target, current_branch)

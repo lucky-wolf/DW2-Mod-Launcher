@@ -137,7 +137,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             OpenSteamPageCommand = new RelayCommand(OpenSteamPage, () => SteamPageId(selectedRow) != null);
             OpenDocsCommand = new RelayCommand(OpenDocsAsync, () => selectedRow != null && selectedRow.Mod.IncludedDocuments != null && selectedRow.Mod.IncludedDocuments.Count > 0);
             ModSettingsCommand = new RelayCommand(OpenModSettingsAsync, () => SelectedRows.Count <= 1 && HasModSettings(selectedRow));
-            PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 || !selectedRow.Mod.IsWorkshop));
+            PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 || (!selectedRow.Mod.IsWorkshop && !selectedRow.Mod.NeverPublish)));
             EditPropertiesCommand = new RelayCommand(() => EditPropertiesAsync(selectedRow.Mod), () => selectedRow != null && SelectedRows.Count <= 1 && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
             MarkUpToDateCommand = new RelayCommand(MarkUpToDateAsync, () => selectedRow != null && SelectedRows.Any(r => MarkChannels(r.Mod) != PublishChannels.None));
             CheckLauncherUpdateCommand = new RelayCommand(() => CheckForLauncherUpdateAsync(true));
