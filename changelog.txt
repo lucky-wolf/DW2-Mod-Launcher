@@ -1,4 +1,5 @@
 ## Unreleased
+- Complete Chinese translations for trust, signing and downloads
 
 ## 1.1.9 (2026-12-11)
 - Publish warns when the filled-in description is over Steam's 8000-byte limit
