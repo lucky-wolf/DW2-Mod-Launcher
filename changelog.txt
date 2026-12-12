@@ -1,5 +1,10 @@
 ## Unreleased
 
+## 1.1.10 (2026-12-12)
+- Publish is disabled for a private (never to be released) mod
+- The private-mod checkbox sits in the Edit Properties footer
+- Clicking the only selected mod in the list deselects it
+
 ## 1.1.9 (2026-12-11)
 - Publish warns when the filled-in description is over Steam's 8000-byte limit
 - Select several mods and Publish them in one run, after a scan lists any problems; a failure offers retry, skip or cancel
