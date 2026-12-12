@@ -170,6 +170,7 @@ namespace DW2ModLauncher.Core.Services
             m.Author = launcherMeta?.author?.Trim();
             m.Uid = ModUid.Normalize(launcherMeta?.uid);
             m.ReleaseRepo = string.IsNullOrWhiteSpace(launcherMeta?.releaseRepo) ? null : launcherMeta.releaseRepo.Trim();
+            m.NeverPublish = launcherMeta?.neverPublish ?? false;
             m.Dependencies = launcherMeta?.dependencies ?? new List<LauncherDependency>();
             m.Provides = launcherMeta?.provides ?? new List<LauncherProvision>();
             m.Receives = launcherMeta?.receives ?? new List<string>();

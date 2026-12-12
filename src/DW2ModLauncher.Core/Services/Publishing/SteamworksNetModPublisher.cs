@@ -126,7 +126,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 // Only send a description the author supplied: leaving it out keeps whatever the Steam page already has (an empty one would wipe it).
                 stage = "setting the description (SteamUGC.SetItemDescription)";
                 if (!string.IsNullOrWhiteSpace(request.Description) && !SteamUGC.SetItemDescription(update, request.Description))
-                    return Fail(result, stage, "Steam rejected the description (" + request.Description.Length + " characters; too long?).", request);
+                    return Fail(result, stage, "Steam rejected the description (" + SteamDescriptionLimit.Size(request.Description) + " bytes; Steam accepts at most " + SteamDescriptionLimit.MaxBytes + ").", request);
                 stage = "setting the content folder (SteamUGC.SetItemContent)";
                 if (!metadataOnly && !SteamUGC.SetItemContent(update, request.ContentFolder))
                     return Fail(result, stage, "Steam rejected the content folder " + Quote(request.ContentFolder) + ".", request);

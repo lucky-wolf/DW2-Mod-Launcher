@@ -1,6 +1,20 @@
 ## Unreleased
 - Complete Chinese translations for trust, signing and downloads
 
+## 1.1.9 (2026-12-11)
+- Publish warns when the filled-in description is over Steam's 8000-byte limit
+- Select several mods and Publish them in one run, after a scan lists any problems; a failure offers retry, skip or cancel
+- Mark Up to Date, Delete, Enable All and Disable All work on several selected mods
+
+## 1.1.8 (2026-12-11)
+- Modified only also lists mods never published to Steam
+- Edit Properties can mark a mod private, so it never shows as unreleased or modified
+
+## 1.1.7 (2026-12-10)
+- Settings: the Auto Detect button is now Reset in the footer and puts every setting on the page back to its default
+- Settings: choose the 3D engine the game starts with (Automatic, DirectX 11, Vulkan 2, Vulkan 1); the effective launch command shows the switch
+- Create bug report works on Linux systems that do not name a Downloads folder (falls back to ~/Downloads, then the home folder)
+
 ## 1.1.6 (2026-12-09)
 - Republishing a version that is already out asks one question for Steam and GitHub together, not two
 - A mod error now also shows as a red note at the top of the game screen, in the same place as the ruler hint, naming the mod (with a count for repeats) and fading away

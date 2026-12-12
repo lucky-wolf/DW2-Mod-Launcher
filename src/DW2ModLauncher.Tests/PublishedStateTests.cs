@@ -46,6 +46,16 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void Compare_IgnoresAChangedSignature()
+        {
+            string sig = Path.Combine(Content, "dw2modlauncher.sig.json");
+            File.WriteAllText(sig, "{\"version\":\"1.0.69\"}");
+            PublishedManifest manifest = PublishedState.Capture(Content);
+            File.WriteAllText(sig, "{\"version\":\"1.0.70\",\"signedUtc\":\"later\"}");
+            Assert.True(PublishedState.Compare(Content, manifest).IsClean);
+        }
+
+        [Fact]
         public void Compare_ReportsAddedRemovedAndModified()
         {
             PublishedManifest manifest = PublishedState.Capture(Content);
@@ -182,6 +192,14 @@ namespace DW2ModLauncher.Tests
             Directory.CreateDirectory(Path.GetDirectoryName(PublishedState.GetRecordPath("9", Data)));
             File.WriteAllText(PublishedState.GetRecordPath("9", Data), "not json");
             Assert.Throws<InvalidDataException>(() => PublishedState.Load("9", Data));
+        }
+
+        [Fact]
+        public void Evaluate_NeverPublishHasNoStatusOnAnyChannel()
+        {
+            ModInfo tool = new ModInfo { Folder = Content, NeverPublish = true, ReleaseRepo = "o/n", Uid = "6f9619ff-8b86-d011-b42d-00c04fc964ff" };
+            Assert.Equal(PublishStatus.NotApplicable, PublishedState.Evaluate(tool, Data));
+            Assert.Equal(PublishStatus.NotApplicable, PublishedState.EvaluateGitHub(tool, Data));
         }
 
         [Fact]

@@ -12,6 +12,7 @@
     <views:AuthoringSettingsView Grid.Row="0" Name="AuthoringPage" IsVisible="False" />
     <Border Grid.Row="1" Background="{StaticResource Dw2Void}" Padding="16,12">
       <Grid ColumnDefinitions="*,Auto,Auto">
+        <Button Grid.Column="0" Name="ResetButton" HorizontalAlignment="Left" Content="{Binding L[Reset]}" Command="{Binding ResetCommand}" ToolTip.Tip="{Binding L[ResetTooltip]}" MinWidth="125" />
         <Button Grid.Column="1" Name="OkButton" IsDefault="True" Content="{Binding L[OK]}" MinWidth="125" Margin="0,0,12,0" />
         <Button Grid.Column="2" Name="CancelButton" IsCancel="True" Content="{Binding L[Cancel]}" MinWidth="125" />
       </Grid>

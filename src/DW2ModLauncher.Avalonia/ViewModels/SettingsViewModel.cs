@@ -31,13 +31,33 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public SettingsViewModel(MainViewModel main)
         {
             this.main = main;
-            AutoDetectCommand = new RelayCommand(delegate
+            ResetCommand = new RelayCommand(delegate
             {
-                // fills the boxes with the defaults: detected game, workshop and mod roots, and the log folder back to the game's data/Logs.
-                // Nothing is saved until OK.
-                var detected = new LauncherSettings();
+                // puts every box of the general page back to its default: detected game, workshop and mod roots, the log folder back to the game's data/Logs,
+                // and the launch options off. The authoring page shares the view model and keeps what it holds. Nothing is saved until OK.
+                var keep = new LauncherSettings
+                {
+                    DescriptionExtension = descriptionExtension,
+                    AuthorName = authorName,
+                    AutoUpdateDescription = autoUpdateDescription,
+                    LinkOptionalModsOnSteam = linkOptionalMods,
+                    TrimSteamLinks = trimSteamLinks,
+                    OpenSteamPageAfterPublish = openSteamPage,
+                    PublishToGitHub = publishToGitHub,
+                    SignMods = signMods,
+                };
+                var detected = new LauncherSettings { AutoSaveProfileOnExit = true };
+                SteamSwitch.Resolve(detected); // on exactly when a Steam install is found, which also finds the Workshop folder
                 PathDetector.Detect(detected, true);
                 SetPathFields(detected);
+                DescriptionExtension = ModDescriptionFile.NormalizeExtension(keep.DescriptionExtension);
+                AuthorName = keep.AuthorName;
+                AutoUpdateDescription = keep.AutoUpdateDescription;
+                LinkOptionalMods = keep.LinkOptionalModsOnSteam;
+                TrimSteamLinks = keep.TrimSteamLinks;
+                OpenSteamPageIndex = (int)keep.OpenSteamPageAfterPublish;
+                PublishToGitHub = keep.PublishToGitHub;
+                SignMods = keep.SignMods;
             });
             BrowseGameCommand = new RelayCommand(async delegate { string p = await Browse(gameRoot); if (p != null) GameRoot = p; });
             BrowseWorkshopCommand = new RelayCommand(async delegate { string p = await Browse(workshopRoot); if (p != null) WorkshopRoot = p; });
@@ -272,7 +292,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
-        public RelayCommand AutoDetectCommand { get; }
+        public RelayCommand ResetCommand { get; }
         public RelayCommand BrowseGameCommand { get; }
         public RelayCommand BrowseWorkshopCommand { get; }
         public RelayCommand BrowseManagedCommand { get; }
@@ -306,7 +326,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool TrimSteamLinks { get { return trimSteamLinks; } set { Set(ref trimSteamLinks, value); } }
         private bool steamHelperProcess;
         /// <summary>Steam calls run in a short-lived helper process instead of one connection held while the launcher runs.</summary>
-        public bool SteamHelperProcess { get { return steamHelperProcess; } set { Set(ref steamHelperProcess, value); } }
+        public bool SteamHelperProcess { get { return steamHelperProcess; } set { if (Set(ref steamHelperProcess, value)) Raise(nameof(SteamHelperChecked)); } }
+        /// <summary>What the helper checkbox shows: unchecked (and greyed out) while Steam is off; the saved choice comes back when Steam is on again.</summary>
+        public bool SteamHelperChecked { get { return steamEnabled && steamHelperProcess; } set { if (steamEnabled) SteamHelperProcess = value; } }
         private bool clearCrashIndication;
         /// <summary>Launching the game first deletes its crashed-last-session marker so it does not ask.</summary>
         public bool ClearCrashIndication { get { return clearCrashIndication; } set { Set(ref clearCrashIndication, value); } }
@@ -316,13 +338,20 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool publishToGitHub;
         private string catalogUrl = "";
         /// <summary>The game starts with its --skip-splash switch, so the splash screen is not shown.</summary>
-        public bool SteamEnabled { get { return steamEnabled; } set { if (Set(ref steamEnabled, value)) LinkSteamCommand?.RaiseCanExecuteChanged(); } }
+        public bool SteamEnabled { get { return steamEnabled; } set { if (Set(ref steamEnabled, value)) { LinkSteamCommand?.RaiseCanExecuteChanged(); Raise(nameof(SteamHelperChecked)); } } }
         public bool PublishToGitHub { get { return publishToGitHub; } set { Set(ref publishToGitHub, value); } }
         public bool CatalogEnabled { get { return catalogEnabled; } set { Set(ref catalogEnabled, value); } }
         /// <summary>The catalog address box; empty means the built-in address.</summary>
         public string CatalogUrl { get { return catalogUrl; } set { Set(ref catalogUrl, value ?? ""); } }
         public string CatalogDefaultUrl { get { return CatalogClient.DefaultUrl; } }
         public bool SkipSplash { get { return skipSplash; } set { if (Set(ref skipSplash, value)) Raise(nameof(CommandPreview)); } }
+        private GameGraphics graphics = GameGraphics.Auto;
+        /// <summary>The 3D engine drop-down: Auto, then DirectX 11, Vulkan 2, Vulkan 1 (the order of the <see cref="GameGraphics"/> numbers).</summary>
+        public List<string> GraphicsChoices
+        {
+            get { return new List<string> { main.T("SettingsGraphicsAuto"), main.T("SettingsGraphicsDirectX11"), main.T("SettingsGraphicsVulkan2"), main.T("SettingsGraphicsVulkan1") }; }
+        }
+        public int GraphicsIndex { get { return (int)graphics; } set { if (value >= 0 && Set(ref graphics, (GameGraphics)value)) { Raise(); Raise(nameof(CommandPreview)); } } }
         private string gameMonitor = "";
         private List<string> monitorLabels = new List<string>();
         private List<DisplayInfo> monitors = new List<DisplayInfo>();
@@ -441,7 +470,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             get
             {
-                ProcessStartInfo psi = GameLauncher.BuildStartInfo(gameRoot, GameLauncher.BuildArguments(main.LaunchMode, LoaderManifestBuilder.ActiveFont(main.OrderedEnabledMods()), skipSplash: skipSplash));
+                ProcessStartInfo psi = GameLauncher.BuildStartInfo(gameRoot, GameLauncher.BuildArguments(main.LaunchMode, LoaderManifestBuilder.ActiveFont(main.OrderedEnabledMods()), skipSplash: skipSplash, graphics: graphics));
                 return "\"" + psi.FileName + "\"" + (string.IsNullOrWhiteSpace(psi.Arguments) ? "" : " " + psi.Arguments);
             }
         }
@@ -479,6 +508,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             SteamHelperProcess = s.SteamHelperProcessEnabled;
             ClearCrashIndication = s.ClearCrashIndication;
             SkipSplash = s.SkipSplash;
+            GraphicsIndex = (int)s.Graphics;
             CatalogEnabled = s.CatalogEnabled;
             SteamEnabled = s.SteamEnabled == true;
             PublishToGitHub = s.PublishToGitHub;
@@ -546,9 +576,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return false;
             }
             CatalogUrl = catalog;
-            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "") && gameVideoCard == (s.GameVideoCard ?? "")) return true;
+            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && graphics == s.Graphics && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "") && gameVideoCard == (s.GameVideoCard ?? "")) return true;
             s.ClearCrashIndication = clearCrashIndication;
             s.SkipSplash = skipSplash;
+            s.Graphics = graphics;
             s.CatalogEnabled = catalogEnabled;
             s.SteamEnabled = steamEnabled;
             s.PublishToGitHub = publishToGitHub;

@@ -106,6 +106,22 @@ namespace DW2ModLauncher.Core.Services
             Save(path, root);
         }
 
+        /// <summary>
+        /// Sets "neverPublish" (see LauncherMeta); false removes the key, and writes nothing when there is no file.
+        /// Throws if the existing file cannot be parsed, so a file with other content in it is never replaced.
+        /// </summary>
+        public static void SetNeverPublish(string modFolder, bool neverPublish)
+        {
+            const string field = "neverPublish";
+            string path = Path.Combine(modFolder, FileName);
+            if (!neverPublish && !File.Exists(path)) return;
+            JsonObject root = Load(path);
+            string key = root.Select(kv => kv.Key).FirstOrDefault(k => k.Equals(field, StringComparison.OrdinalIgnoreCase));
+            if (key != null) root.Remove(key);
+            if (neverPublish) root[field] = true;
+            Save(path, root);
+        }
+
         /// <summary>Records what a patch naming a missing entity counts as (see LauncherMeta.patchMissing); the same rules as <see cref="StampAuthor"/>.</summary>
         public static void StampPatchMissing(string modFolder, string value, bool overwrite)
         {

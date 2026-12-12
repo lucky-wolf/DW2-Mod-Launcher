@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +9,8 @@ using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using DW2ModLauncher.Avalonia.ViewModels;
 using DW2ModLauncher.Avalonia.Views;
+using DW2ModLauncher.Core.Diagnostics;
+using DW2ModLauncher.Core.Services;
 
 namespace DW2ModLauncher.Avalonia.Services
 {
@@ -27,9 +30,11 @@ namespace DW2ModLauncher.Avalonia.Services
         // While the settings, publish or Browse window is open it is the window that is not blocked, so dialogs opened from it must belong to it.
         // Owned by the main window instead, a confirm raised from the publish window leaves focus on nothing when it closes,
         // and one raised from Browse (trust, download choices) opens behind it, already blocked, and is answered by nobody.
+        private StepsDialog stepsDialog;
+
         private Window owner()
         {
-            return (Window)catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
+            return (Window)stepsDialog ?? catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
         }
 
         public bool IsDialogOpen { get { return mainWindow().OwnedWindows.Count > 0; } }
@@ -138,8 +143,15 @@ namespace DW2ModLauncher.Avalonia.Services
 
         public async Task<string> DownloadsFolderAsync()
         {
-            IStorageFolder folder = await owner().StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Downloads);
-            return folder?.TryGetLocalPath();
+            string path = null;
+            try
+            {
+                IStorageFolder folder = await owner().StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Downloads);
+                path = folder?.TryGetLocalPath();
+            }
+            catch (Exception ex) { Logger.LogException("Find Downloads folder", ex); }
+            if (!string.IsNullOrEmpty(path) && Directory.Exists(path)) return path;
+            return BugReport.FallbackDownloads(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable("XDG_CONFIG_HOME"));
         }
 
         public async Task CopyTextAsync(string text)
@@ -194,6 +206,9 @@ namespace DW2ModLauncher.Avalonia.Services
         {
             StepsDialog dialog = new StepsDialog(title, labels, cancelText, cancelAfter, cancel);
             var shown = dialog.ShowDialog(owner());
+            // Anything opened while it is up (a question, a message) belongs to it, or it would open behind it, already blocked.
+            stepsDialog = dialog;
+            dialog.Closed += delegate { if (stepsDialog == dialog) stepsDialog = null; };
             return dialog;
         }
 

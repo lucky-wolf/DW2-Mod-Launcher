@@ -27,6 +27,7 @@ namespace DW2ModLauncher.Avalonia.Views
             DataContext = settings;
             GeneralPage.IsVisible = !authoring;
             AuthoringPage.IsVisible = authoring;
+            ResetButton.IsVisible = !authoring;
             if (authoring) Title = settings.L["SettingsSectionAuthoring"];
         }
 

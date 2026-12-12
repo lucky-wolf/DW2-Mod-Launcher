@@ -5,7 +5,7 @@ namespace DW2ModLauncher.Core.Models
     /// <summary>Whether a local mod's folder differs from what its last publish uploaded.</summary>
     public enum PublishStatus
     {
-        /// <summary>A Workshop copy: nothing to compare.</summary>
+        /// <summary>A Workshop copy, or a mod marked never-publish: nothing to compare.</summary>
         NotApplicable,
         /// <summary>A local mod that was never published.</summary>
         Unpublished,
@@ -57,6 +57,8 @@ namespace DW2ModLauncher.Core.Models
         public string ModJsonError { get; set; }
         /// <summary>The GitHub repository (OWNER/NAME) the mod's releases go to (dw2modlauncher.json "releaseRepo"), or null.</summary>
         public string ReleaseRepo { get; set; }
+        /// <summary>A permanently private mod (dw2modlauncher.json "neverPublish"): it has no publish state on any channel (both statuses are NotApplicable).</summary>
+        public bool NeverPublish { get; set; }
         /// <summary>Why dw2modlauncher.json exists but could not be read (so the mod's dependencies, tags, uid and author are unknown), or null.</summary>
         public string LauncherJsonError { get; set; }
         /// <summary>Why the mod's files could not be scanned for conflicts (so none are reported for it), or null.</summary>

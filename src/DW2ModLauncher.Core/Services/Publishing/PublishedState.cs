@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DW2ModLauncher.Core.Models;
+using DW2ModLauncher.Core.Services.Signing;
 
 namespace DW2ModLauncher.Core.Services.Publishing
 {
@@ -85,6 +86,8 @@ namespace DW2ModLauncher.Core.Services.Publishing
             {
                 seen.Add(file);
                 if (!manifest.Files.TryGetValue(file, out PublishedFile recorded)) { changes.Added.Add(file); continue; }
+                // Every publish signs again (its own version and time inside), so the signature of one target differs from the other's without the mod having changed.
+                if (string.Equals(file, ModSignature.FileName, StringComparison.OrdinalIgnoreCase)) continue;
                 FileInfo info = new FileInfo(Path.Combine(contentFolder, file));
                 if (info.Length == recorded.Size && info.LastWriteTimeUtc.Ticks == recorded.ModifiedUtcTicks) continue;
                 // No size shortcut here: a text file saved with other line endings has another size and the same hash.
@@ -107,7 +110,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
             mod.UnpublishedChanges = new List<string>();
             mod.PublishedUtc = null;
             string id = ModDetails.WorkshopId(mod);
-            if (mod.IsWorkshop) return mod.PublishStatus = PublishStatus.NotApplicable;
+            if (mod.IsWorkshop || mod.NeverPublish) return mod.PublishStatus = PublishStatus.NotApplicable;
             if (id == null) return mod.PublishStatus = PublishStatus.Unpublished;
             PublishedManifest manifest = Load(id, dataRoot);
             if (manifest == null) return mod.PublishStatus = PublishStatus.Unknown;
@@ -191,7 +194,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
         {
             mod.GitHubChanges = new List<string>();
             mod.GitHubPublishedUtc = null;
-            if (mod.IsWorkshop || string.IsNullOrWhiteSpace(mod.ReleaseRepo) || string.IsNullOrWhiteSpace(mod.Uid)) return mod.GitHubStatus = PublishStatus.NotApplicable;
+            if (mod.IsWorkshop || mod.NeverPublish || string.IsNullOrWhiteSpace(mod.ReleaseRepo) || string.IsNullOrWhiteSpace(mod.Uid)) return mod.GitHubStatus = PublishStatus.NotApplicable;
             PublishedManifest manifest = LoadGitHub(mod.Uid, dataRoot);
             if (manifest == null) return mod.GitHubStatus = PublishStatus.Unknown;
             mod.GitHubPublishedUtc = manifest.PublishedUtc;

@@ -48,8 +48,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 if (field != null && field.IndexOf(needle, System.StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
             return false;
         }
-        /// <summary>A local mod with files changed since its last publish on a channel that is on (the same test as the list's gold dots).</summary>
-        public bool IsModified { get { return !Mod.IsWorkshop && ((SteamOn != null && SteamOn() && Mod.PublishStatus == PublishStatus.Changed) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
+        /// <summary>A local mod with files changed since its last publish on a channel that is on (the same test as the list's gold dots), or one never published to Steam while Steam is on (unreleased). A mod marked never-publish is neither (its statuses are NotApplicable).</summary>
+        public bool IsModified { get { return !Mod.IsWorkshop && ((SteamOn != null && SteamOn() && (Mod.PublishStatus == PublishStatus.Changed || Mod.PublishStatus == PublishStatus.Unpublished)) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
         public ICommand ToggleCommand { get; }
 
         public string Name { get { return Mod.DisplayName ?? Mod.Id ?? "Unknown"; } }
