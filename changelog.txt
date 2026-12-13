@@ -1,5 +1,11 @@
 ## Unreleased
 
+## 1.1.12 (2026-12-13)
+- A mod with unreleased changelog lines no longer counts as new
+- New only and the lime green names now mean the same: never run, or a new version
+- Catalog downloads show the most downloaded release, not a total that counts every update
+- Force Steam update in a Workshop mod's menu: downloads it, else subscribes again
+
 ## 1.1.11 (2026-12-12)
 - A mod new or updated since the game last ran with it shows in lime green
 - The publish report lists mods without blank lines between them
