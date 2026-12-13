@@ -50,6 +50,20 @@ namespace DW2ModLauncher.Core.Services.Publishing
             return reply.UnsubscribeError;
         }
 
+        public string DownloadNow(long workshopId)
+        {
+            SteamWorkerReply reply = Call(new SteamWorkerCall { Op = "download", AppId = appId, WorkshopId = workshopId }, CancellationToken.None, out string error);
+            if (reply == null) return error ?? "The Steam helper returned no result.";
+            return reply.RefreshError;
+        }
+
+        public string Resubscribe(long workshopId)
+        {
+            SteamWorkerReply reply = Call(new SteamWorkerCall { Op = "resubscribe", AppId = appId, WorkshopId = workshopId }, CancellationToken.None, out string error);
+            if (reply == null) return error ?? "The Steam helper returned no result.";
+            return reply.RefreshError;
+        }
+
         private static SteamWorkerReply Call(SteamWorkerCall call, CancellationToken cancel, out string error)
         {
             error = null;

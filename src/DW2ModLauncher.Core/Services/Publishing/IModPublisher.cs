@@ -27,5 +27,17 @@ namespace DW2ModLauncher.Core.Services.Publishing
         /// Returns null when Steam accepted the request, otherwise the reason it did not (Steam not running, not logged in, timed out, refused).
         /// </summary>
         string Unsubscribe(long workshopId);
+
+        /// <summary>
+        /// Asks Steam to download a subscribed Workshop item now, ahead of its queue, and waits until Steam reports it installed and idle.
+        /// Returns null when Steam took the request and settled, otherwise the reason it did not. Whether the files really changed is for the caller to check.
+        /// </summary>
+        string DownloadNow(long workshopId);
+
+        /// <summary>
+        /// For an item Steam has lost track of: unsubscribes, waits a moment, subscribes again and waits for Steam to install it afresh.
+        /// Returns null when the item is installed again, otherwise the reason it is not (the account may then be left unsubscribed).
+        /// </summary>
+        string Resubscribe(long workshopId);
     }
 }

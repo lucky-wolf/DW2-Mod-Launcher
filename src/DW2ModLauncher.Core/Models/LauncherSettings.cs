@@ -38,6 +38,10 @@ namespace DW2ModLauncher.Core.Models
         public bool LocalModsOnly { get; set; }
         /// <summary>The mod list shows only local mods whose files changed since the last publish (to Steam or GitHub).</summary>
         public bool ModifiedModsOnly { get; set; }
+        /// <summary>The mod list shows only mods the game has never run with.</summary>
+        public bool NewModsOnly { get; set; }
+        /// <summary>The mod list shows only the player's own mods.</summary>
+        public bool OwnModsOnly { get; set; }
         /// <summary>Whether the details pane's conflict list is open; one choice for every mod.</summary>
         public bool ConflictsExpanded { get; set; }
         /// <summary>Whether the details pane's caution list is open; one choice for every mod.</summary>
@@ -73,6 +77,9 @@ namespace DW2ModLauncher.Core.Models
         public bool AutoSaveProfileOnLaunch { get; set; } = true;
         /// <summary>On exit with unsaved mod profile edits: save them without asking (true, default), or ask.</summary>
         public bool AutoSaveProfileOnExit { get; set; } = true;
+        /// <summary>The version of each mod (by uid, else id) the game last ran with, to draw a mod updated since in lime green in the list. Null until first seeded (every mod's current version then counts as played).</summary>
+        public Dictionary<string, string> PlayedVersions { get; set; }
+
         /// <summary>Before launching, delete the game's SessionActive marker so it does not ask about a crashed last session (CrashMarker). Off by default.</summary>
         public bool ClearCrashIndication { get; set; }
 
