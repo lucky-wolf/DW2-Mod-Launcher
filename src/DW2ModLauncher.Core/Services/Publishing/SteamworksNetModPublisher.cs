@@ -382,6 +382,97 @@ namespace DW2ModLauncher.Core.Services.Publishing
             }
         }
 
+        private const string NoSteam = "Could not reach the Steam client. Make sure Steam is running and you're logged in.";
+        private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(3);
+
+        public string DownloadNow(long workshopId)
+        {
+            lock (Gate)
+            {
+                bool initialized = false;
+                try
+                {
+                    if (!Connect()) return NoSteam;
+                    initialized = true;
+                    if (!SteamUser.BLoggedOn()) return NoSteam;
+                    PublishedFileId_t item = new PublishedFileId_t((ulong)workshopId);
+                    if (!SteamUGC.DownloadItem(item, true)) return "Steam would not download item " + workshopId + " (it is not subscribed, or not installed here).";
+                    return WaitInstalled(item, InstallTimeout, workshopId);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogException("Workshop download", ex);
+                    return "Failed while downloading item " + workshopId + ": " + ex.GetType().Name + ": " + ex.Message;
+                }
+                finally
+                {
+                    if (initialized) Disconnect();
+                }
+            }
+        }
+
+        public string Resubscribe(long workshopId)
+        {
+            lock (Gate)
+            {
+                bool initialized = false;
+                try
+                {
+                    if (!Connect()) return NoSteam;
+                    initialized = true;
+                    if (!SteamUser.BLoggedOn()) return NoSteam;
+                    PublishedFileId_t item = new PublishedFileId_t((ulong)workshopId);
+                    ModPublishResult wait = new ModPublishResult();
+                    RemoteStorageUnsubscribePublishedFileResult_t gone;
+                    if (!Await(SteamUGC.UnsubscribeItem(item), out gone, wait, CancellationToken.None, QueryTimeout)) return wait.ErrorMessage;
+                    if (gone.m_eResult != EResult.k_EResultOK) return "Steam refused to unsubscribe from item " + workshopId + ": " + gone.m_eResult + " (" + (int)gone.m_eResult + ").";
+                    // a heartbeat, so Steam has dropped the item before it is asked for again
+                    PumpFor(TimeSpan.FromSeconds(3));
+                    RemoteStorageSubscribePublishedFileResult_t back;
+                    if (!Await(SteamUGC.SubscribeItem(item), out back, wait, CancellationToken.None, QueryTimeout))
+                        return "Unsubscribed from item " + workshopId + " but subscribing again failed: " + wait.ErrorMessage;
+                    if (back.m_eResult != EResult.k_EResultOK)
+                        return "Unsubscribed from item " + workshopId + " but Steam refused to subscribe again: " + back.m_eResult + " (" + (int)back.m_eResult + ").";
+                    SteamUGC.DownloadItem(item, true);
+                    return WaitInstalled(item, InstallTimeout, workshopId);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogException("Workshop resubscribe", ex);
+                    return "Failed while subscribing again to item " + workshopId + " (the account may be unsubscribed): " + ex.GetType().Name + ": " + ex.Message;
+                }
+                finally
+                {
+                    if (initialized) Disconnect();
+                }
+            }
+        }
+
+        private static void PumpFor(TimeSpan span)
+        {
+            DateTime end = DateTime.UtcNow + span;
+            while (DateTime.UtcNow < end) { SteamAPI.RunCallbacks(); Thread.Sleep(100); }
+        }
+
+        /// <summary>Waits until Steam reports the item installed and neither pending, downloading nor needing an update, for three seconds running (the state can read idle just before a download starts). Null when it did, otherwise why not.</summary>
+        private static string WaitInstalled(PublishedFileId_t item, TimeSpan timeout, long workshopId)
+        {
+            const uint Installed = 4, NeedsUpdate = 8, Downloading = 16, DownloadPending = 32;
+            DateTime deadline = DateTime.UtcNow + timeout;
+            DateTime? idleSince = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                SteamAPI.RunCallbacks();
+                uint state = SteamUGC.GetItemState(item);
+                bool idle = (state & Installed) != 0 && (state & (NeedsUpdate | Downloading | DownloadPending)) == 0;
+                if (!idle) idleSince = null;
+                else if (idleSince == null) idleSince = DateTime.UtcNow;
+                else if (DateTime.UtcNow - idleSince.Value >= TimeSpan.FromSeconds(3)) return null;
+                Thread.Sleep(200);
+            }
+            return "Steam did not finish installing item " + workshopId + " in time.";
+        }
+
         private static ModVisibility FromSteam(ERemoteStoragePublishedFileVisibility visibility)
         {
             switch (visibility)

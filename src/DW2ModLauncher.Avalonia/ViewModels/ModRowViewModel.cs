@@ -39,10 +39,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsMatch { get { return isMatch; } set { Set(ref isMatch, value); } }
 
         /// <summary>True when the row passes the filter: a blank needle matches all; otherwise name, author, source or folder name must contain it.</summary>
-        public bool Matches(string needle, bool localOnly, bool modifiedOnly = false)
+        public bool Matches(string needle, bool localOnly, bool modifiedOnly = false, bool newOnly = false, bool ownOnly = false)
         {
             if (localOnly && Mod.IsWorkshop) return false;
             if (modifiedOnly && !IsModified) return false;
+            if (newOnly && !IsNew) return false;
+            if (ownOnly && !IsOwnMod) return false;
             if (string.IsNullOrEmpty(needle)) return true;
             foreach (string field in new[] { Name, Author, Source, Mod.IsWorkshop ? null : Path.GetFileName(Mod.Folder ?? "") })
                 if (field != null && field.IndexOf(needle, System.StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
@@ -50,6 +52,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
         /// <summary>A local mod with files changed since its last publish on a channel that is on (the same test as the list's gold dots), or one never published to Steam while Steam is on (unreleased). A mod marked never-publish is neither (its statuses are NotApplicable).</summary>
         public bool IsModified { get { return !Mod.IsWorkshop && ((SteamOn != null && SteamOn() && (Mod.PublishStatus == PublishStatus.Changed || Mod.PublishStatus == PublishStatus.Unpublished)) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
+        /// <summary>The game has never run with this mod (no played version on record, set by the list's MarkUpdatedRows). A mod without a version cannot be tracked, so it is never new.</summary>
+        public bool NeverPlayed { get { return neverPlayed; } set { if (Set(ref neverPlayed, value)) Raise(nameof(IsNew)); } }
+        private bool neverPlayed;
+        /// <summary>New to the player: the game has never run with the mod, or not with this version. The one test behind both the lime green name and the New only filter.</summary>
+        public bool IsNew { get { return NeverPlayed || UpdatedSincePlayed; } }
+        /// <summary>The player's Author setting, read live; what makes a local mod "mine".</summary>
+        public System.Func<string> AuthorName { get; set; }
+        /// <summary>A local mod that is the player's own (see <see cref="Core.Services.Catalog.CatalogAutoUpdate.IsOwn"/>).</summary>
+        public bool IsOwnMod { get { return !Mod.IsWorkshop && Core.Services.Catalog.CatalogAutoUpdate.IsOwn(Mod, AuthorName?.Invoke()); } }
         public ICommand ToggleCommand { get; }
 
         public string Name { get { return Mod.DisplayName ?? Mod.Id ?? "Unknown"; } }
@@ -242,6 +253,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
         public bool IsConflict { get { return healthSeverity == 3; } }
+        private bool updatedSincePlayed;
+        /// <summary>The mod's version differs from the one the game last ran with (its name is drawn in lime green until the game runs with it).</summary>
+        public bool UpdatedSincePlayed { get { return updatedSincePlayed; } set { if (Set(ref updatedSincePlayed, value)) Raise(nameof(IsNew)); } }
         public bool IsCaution { get { return healthSeverity == 2; } }
         public bool IsOk { get { return healthSeverity == 1; } }
 

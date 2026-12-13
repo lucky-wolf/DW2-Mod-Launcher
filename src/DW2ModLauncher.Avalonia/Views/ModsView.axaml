@@ -19,7 +19,7 @@
         <RowDefinition Height="Auto" SharedSizeGroup="Toolbar" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" SharedSizeGroup="Filter" />
       </Grid.RowDefinitions>
       <Grid Name="ToolbarGrid" Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
         <Button Grid.Column="5" Classes="accent" HorizontalAlignment="Center" IsVisible="{Binding CatalogEnabled}" Command="{Binding BrowseCatalogCommand}" Padding="10,6" ToolTip.Tip="{Binding L[CatalogBrowseTooltip]}">
@@ -89,6 +89,7 @@
               <!-- Steam subscription (Workshop downloads only) -->
               <Separator IsVisible="{Binding SelectedIsWorkshop}" />
               <MenuItem Header="{Binding L[CheckUpdates]}" Command="{Binding CheckUpdatesCommand}" IsVisible="{Binding SelectedIsWorkshop}" />
+              <MenuItem Header="{Binding L[ForceUpdate]}" Command="{Binding ForceUpdateCommand}" IsVisible="{Binding SelectedIsWorkshop}" ToolTip.Tip="{Binding L[ForceUpdateTooltip]}" />
               <MenuItem Header="{Binding L[Unsubscribe]}" Command="{Binding UnsubscribeCommand}" IsVisible="{Binding SelectedIsWorkshop}" ToolTip.Tip="{Binding L[UnsubscribeTooltip]}" />
               <!-- Removing a local mod (a catalog download or your own), the counterpart of Unsubscribe -->
               <Separator IsVisible="{Binding SelectedIsLocal}" />
@@ -130,7 +131,7 @@
                 </StackPanel>
                 <StackPanel views:ColumnRowPanel.ColumnId="name" Classes="dim" Orientation="Horizontal" Spacing="8" Margin="4,0">
                   <Image Source="{Binding Thumbnail}" Width="72" Height="48" Stretch="Uniform" />
-                  <TextBlock Classes="health" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="health" Classes.updated="{Binding IsNew}" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <!-- The first dot is the Steam Workshop state, the second the GitHub state; each shows only when its channel is on in Settings. -->
                   <!-- Stacked: Steam above, GitHub below. An absent dot takes no room, so a lone one is centered. -->
                   <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" Margin="0,0,0,4">
@@ -180,7 +181,7 @@
       </Grid>
 
       <!-- Filter: under the list, out of the way. -->
-      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="0,10,0,0">
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
         <TextBox Name="FilterBox" Grid.Column="0" Text="{Binding FilterText}" Watermark="{Binding L[FilterModsPlaceholder]}">
           <TextBox.InnerRightContent>
             <Button Name="ClearFilterButton" IsVisible="{Binding HasFilterText}" Command="{Binding ClearFilterCommand}" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,2,0" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="{Binding L[ClearFilterTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0">
@@ -191,6 +192,8 @@
         </TextBox>
         <CheckBox Grid.Column="1" Margin="14,0,0,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding L[LocalModsOnly]}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
         <CheckBox Grid.Column="2" Margin="14,0,0,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding L[ModifiedModsOnly]}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="3" Margin="14,0,0,0" IsChecked="{Binding NewModsOnly}" Content="{Binding L[NewModsOnly]}" ToolTip.Tip="{Binding L[NewModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="4" Margin="14,0,0,0" IsChecked="{Binding OwnModsOnly}" Content="{Binding L[OwnModsOnly]}" ToolTip.Tip="{Binding L[OwnModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
       </Grid>
     </Grid>
 
@@ -208,6 +211,8 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" SharedSizeGroup="Toolbar" />
         <RowDefinition Height="*" />
+        <!-- Empty: as tall as the filter row under the list, so the pane ends level with the list. -->
+        <RowDefinition Height="Auto" SharedSizeGroup="Filter" />
       </Grid.RowDefinitions>
     <Border Name="DetailsPane" Grid.Row="1" Background="{StaticResource Dw2PanelAlt}" BorderBrush="{StaticResource Dw2Blue}" BorderThickness="1" Padding="14">
       <Panel>

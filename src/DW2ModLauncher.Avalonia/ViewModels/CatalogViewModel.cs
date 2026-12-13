@@ -49,9 +49,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 _ => ""
             };
             SizeText = text("CatalogSizeLabel", new (string, object)[] { ("Size", FormatSize(entry.Size)) });
-            // Steam's subscriber count when the launcher could ask Steam, else the catalog's total downloads of all releases. Neither known is shown as nothing, never as 0.
+            // Steam's subscriber count when the launcher could ask Steam, else the catalog's downloads of its most downloaded release (the total counts every update again). Neither known is shown as nothing, never as 0.
             PopularityText = subscribers != null ? text("CatalogSubscribersLabel", new (string, object)[] { ("Count", subscribers.Value.ToString("N0", CultureInfo.CurrentCulture)) })
-                : entry.Downloads != null ? text("CatalogDownloadsLabel", new (string, object)[] { ("Count", entry.Downloads.Value.ToString("N0", CultureInfo.CurrentCulture)) })
+                : entry.PeakDownloads != null ? text("CatalogDownloadsLabel", new (string, object)[] { ("Count", entry.PeakDownloads.Value.ToString("N0", CultureInfo.CurrentCulture)) })
                 : "";
             PublishedText = text("CatalogPublishedLabel", new (string, object)[] { ("Date", entry.PublishedUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)) });
             TagsText = entry.Tags.Count == 0 ? "" : text("CatalogTagsLabel", new (string, object)[] { ("Tags", string.Join(text("ListSeparator", new (string, object)[0]), entry.Tags)) });
