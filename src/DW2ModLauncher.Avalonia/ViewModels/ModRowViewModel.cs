@@ -31,6 +31,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Mod = mod;
             thumbnail = null;
             thumbnailLoaded = false;
+            unreleasedCount = null;
             Raise(string.Empty);
         }
 

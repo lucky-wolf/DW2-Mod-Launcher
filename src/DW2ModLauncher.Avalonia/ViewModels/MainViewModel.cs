@@ -1161,7 +1161,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach (ModRowViewModel row in Mods)
             {
                 string key = PlayedKey(row.Mod);
-                row.UpdatedSincePlayed = !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version)
+                // a mod with unreleased changelog lines is being worked on: its version moved on for the author's own builds, which is no news to the author
+                row.UpdatedSincePlayed = !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version) && !row.HasUnreleasedCount
                     && settings.PlayedVersions.TryGetValue(key, out string played) && played != row.Mod.Version;
                 row.NeverPlayed = !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version) && !settings.PlayedVersions.ContainsKey(key);
             }

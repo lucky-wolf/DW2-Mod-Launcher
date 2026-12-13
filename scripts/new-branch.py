@@ -10,7 +10,6 @@ Flow:
   5) optionally create a new branch, suggested as <user>/v<next version>
      (changelog.txt is left alone: its Unreleased section is stamped by the launcher when it publishes)
   6) bring the launcher's own Workshop item (the local mod folder DW2 Mod Launcher) in step with the repo (see lib/mod_sync.py)
-  7) last: build.py --force, so the launcher you run is the new, unpublished version of the new branch (only when a branch was created)
 
 Usage:
   scripts/new-branch.py
@@ -190,7 +189,6 @@ def main() -> int:
         help="sync/cleanup as normal, but don't delete local branches or create the new branch",
     )
     parser.add_argument("--no-mod-sync", action="store_true", help="leave the launcher's Workshop item (mods/DW2 Mod Launcher) alone")
-    parser.add_argument("--no-build", action="store_true", help="skip the final forced build of the new branch")
     parser.add_argument("--game-path", type=Path, default=None, help="the Distant Worlds 2 install the mod folder sync uses. Default: DW2_PATH, then the usual Steam location.")
     args = parser.parse_args()
 
@@ -331,17 +329,6 @@ def main() -> int:
 
     output.ok(f"ready on branch '{new_branch}'")
 
-    if not args.no_build:
-        # the version a build reports comes from the branch (MinVer + .version), so a forced build is what makes the launcher in use the new, unpublished one;
-        # a failure (the launcher running from this repo locks its exe) is reported, the branch itself is already ready
-        output.step("build the new version")
-        command = [sys.executable, str(Path(__file__).with_name("build.py")), "--force", "--yes"]
-        if args.game_path:
-            command += ["--game-path", str(args.game_path)]
-        if subprocess.run(command, cwd=repo_root).returncode == 0:
-            output.ok("built the new version")
-        else:
-            output.warn("the build did not finish; fix what it reported (a launcher running from this repo must be closed) and run scripts/build.py --force")
     return 0
 
 
