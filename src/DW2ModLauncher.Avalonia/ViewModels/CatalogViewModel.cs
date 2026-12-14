@@ -142,6 +142,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private readonly CatalogChoice subscribersChoice;
         private readonly CatalogChoice downloadsChoice;
         private bool sortPickedByUser;
+        private readonly CatalogSort? savedSort;
         private List<CatalogChoice> tagChoices;
         private CatalogRowViewModel selected;
         private bool loading;
@@ -167,9 +168,14 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 new CatalogChoice { Text = main.T("CatalogSortName"), Value = CatalogSort.Name }
             };
             tagChoices = new List<CatalogChoice> { new CatalogChoice { Text = main.T("CatalogTagAll"), Value = null } };
-            tag = tagChoices[0];
-            kind = KindChoices[0];
-            sort = sortChoices[0];
+            // what the window was left on last time; a tag is offered again once the catalog is loaded (OfferTags keeps it if the catalog still has it)
+            LauncherSettings saved = main.LauncherSettings;
+            tag = string.IsNullOrEmpty(saved.CatalogTag) ? tagChoices[0] : new CatalogChoice { Text = saved.CatalogTag, Value = saved.CatalogTag };
+            kind = KindChoices.FirstOrDefault(c => (string)c.Value == saved.CatalogKind) ?? KindChoices[0];
+            filterText = saved.CatalogFilterText ?? "";
+            savedSort = Enum.TryParse(saved.CatalogSortName, out CatalogSort savedOrder) ? savedOrder : (CatalogSort?)null;
+            sort = sortChoices.FirstOrDefault(c => savedSort.HasValue && (CatalogSort)c.Value == savedSort.Value) ?? sortChoices[0];
+            sortPickedByUser = savedSort.HasValue;
             OpenReleaseCommand = new RelayCommand(OpenRelease, () => selected != null && selected.HasRelease);
             ReloadCommand = new RelayCommand(LoadAsync, () => !loading);
         }
@@ -200,9 +206,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public RelayCommand OpenReleaseCommand { get; }
         public RelayCommand ReloadCommand { get; }
 
-        public string FilterText { get { return filterText; } set { if (Set(ref filterText, value ?? "")) Rebuild(); } }
-        public CatalogChoice Kind { get { return kind; } set { if (value != null && Set(ref kind, value)) Rebuild(); } }
-        public CatalogChoice Tag { get { return tag; } set { if (value != null && Set(ref tag, value)) Rebuild(); } }
+        public string FilterText { get { return filterText; } set { if (Set(ref filterText, value ?? "")) { main.LauncherSettings.CatalogFilterText = filterText; main.SaveSettings(); Rebuild(); } } }
+        public CatalogChoice Kind { get { return kind; } set { if (value != null && Set(ref kind, value)) { main.LauncherSettings.CatalogKind = (string)kind.Value; main.SaveSettings(); Rebuild(); } } }
+        public CatalogChoice Tag { get { return tag; } set { if (value != null && Set(ref tag, value)) { main.LauncherSettings.CatalogTag = (string)tag.Value; main.SaveSettings(); Rebuild(); } } }
         public CatalogChoice Sort
         {
             get { return sort; }
@@ -211,7 +217,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 // null arrives while the drop-down's list is being replaced; it is not a choice.
                 if (value == null) return;
                 sortPickedByUser = true;
-                if (Set(ref sort, value)) Rebuild();
+                if (Set(ref sort, value)) { main.LauncherSettings.CatalogSortName = ((CatalogSort)sort.Value).ToString(); main.SaveSettings(); Rebuild(); }
             }
         }
 
@@ -288,7 +294,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
             subscribers = found;
             // Offer the subscriber sort, and make it the order unless the player already picked one.
-            if (!sortPickedByUser) sort = subscribersChoice;
+            if (!sortPickedByUser || savedSort == CatalogSort.MostSubscribers) sort = subscribersChoice;
             SortChoices = new[] { subscribersChoice }.Concat(sortChoices).ToList();
             Raise(nameof(Sort));
             Rebuild();
@@ -539,6 +545,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 string installed = await Task.Run(() => CatalogInstaller.Install(zip, entry.Name, modsRoot, existing, stage, entry));
                 // A downloaded mod must say whose it is (that is how the launcher tells it from the player's own), so a mod that names no author gets the catalog's.
                 LauncherMetaWriter.StampAuthor(installed, entry.Author, false);
+                main.NoteCatalogInstall(entry, installed);
                 main.Refresh();
                 main.SetStatus(main.T(existing != null ? "CatalogUpdatedStatus" : "CatalogInstalledStatus", ("Mod", entry.Name), ("Version", entry.Version)));
                 return true;

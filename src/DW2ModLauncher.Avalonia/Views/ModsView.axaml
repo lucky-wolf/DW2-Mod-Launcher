@@ -150,6 +150,8 @@
                   </StackPanel>
                   <!-- How many lines the mod's changelog holds under Unreleased. -->
                   <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding UnreleasedCountText}" IsVisible="{Binding HasUnreleasedCount}" />
+                  <!-- Compatibility questions still open on this mod: open Edit Properties or Publish to see and settle them. Material Design Icons, Apache-2.0: warning -->
+                  <PathIcon IsVisible="{Binding HasCompatIssue}" Width="14" Height="14" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding CompatIssueTip}" Data="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
                 </StackPanel>
                 <StackPanel views:ColumnRowPanel.ColumnId="source" Classes="dim" Margin="6,0" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="6">
@@ -190,10 +192,10 @@
             </Button>
           </TextBox.InnerRightContent>
         </TextBox>
-        <CheckBox Grid.Column="1" Margin="14,0,0,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding L[LocalModsOnly]}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="2" Margin="14,0,0,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding L[ModifiedModsOnly]}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="3" Margin="14,0,0,0" IsChecked="{Binding NewModsOnly}" Content="{Binding L[NewModsOnly]}" ToolTip.Tip="{Binding L[NewModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="4" Margin="14,0,0,0" IsChecked="{Binding OwnModsOnly}" Content="{Binding L[OwnModsOnly]}" ToolTip.Tip="{Binding L[OwnModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="1" Margin="14,0,0,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding LocalFilterLabel}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="2" Margin="14,0,0,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding ModifiedFilterLabel}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="3" Margin="14,0,0,0" IsChecked="{Binding NewModsOnly}" Content="{Binding NewFilterLabel}" ToolTip.Tip="{Binding L[NewModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="4" Margin="14,0,0,0" IsChecked="{Binding OwnModsOnly}" Content="{Binding OwnFilterLabel}" ToolTip.Tip="{Binding L[OwnModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
       </Grid>
     </Grid>
 

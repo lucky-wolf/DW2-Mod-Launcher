@@ -10,6 +10,8 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,10 +100,32 @@ def game_holds_loader(repo_root: Path | None = None) -> bool:
     return any(path is None or path.resolve().is_relative_to(root) for path in paths)
 
 
-def require_launcher_closed() -> None:
+WAIT_POLL_SECONDS = 2
+WAIT_GIVE_UP_SECONDS = 12 * 3600
+
+
+def require_launcher_closed(repo_root: Path | None = None, wait: bool = False) -> None:
     """Fail immediately if the launcher is running: it locks its own exe, and MSBuild would otherwise retry the copy
-    for many seconds before failing with a less obvious error."""
+    for many seconds before failing with a less obvious error. With wait the build is kept instead: it says it is PENDING
+    the launcher being closed, polls until it is, then goes on. A ticket file (temp/build-wait/launcher.ticket) names the newest
+    waiting run; an older waiter sees a different ticket and ends, because the newer run builds the newer sources. Gives up after 12 hours."""
     output.step("launcher not running")
+    if launcher_is_running() and wait:
+        root = (repo_root or Path(__file__).resolve().parents[2]).resolve()
+        ticket_path = root / "temp" / "build-wait" / "launcher.ticket"
+        ticket_path.parent.mkdir(parents=True, exist_ok=True)
+        ticket = f"{os.getpid()}-{uuid.uuid4().hex}"
+        ticket_path.write_text(ticket, encoding="utf-8")
+        started = time.monotonic()
+        output.warn("PENDING: the build is waiting for you to close the DW2 Mod Launcher (started from this repo); it continues by itself the moment it is closed")
+        while launcher_is_running():
+            if ticket_path.is_file() and ticket_path.read_text(encoding="utf-8") != ticket:
+                output.warn("a newer run is waiting for the launcher to close; this one ends and leaves the build to it")
+                raise SystemExit(0)
+            if time.monotonic() - started > WAIT_GIVE_UP_SECONDS:
+                output.fail(f"the launcher was still running after {WAIT_GIVE_UP_SECONDS // 3600} hours; not built")
+            time.sleep(WAIT_POLL_SECONDS)
+        output.ok(f"launcher closed after waiting {int(time.monotonic() - started)} s; building")
     if launcher_is_running():
         output.fail("A DW2 Mod Launcher started from this repo is running - close it first (it locks its own exe and breaks the build), then re-run. A launcher installed elsewhere does not matter.")
     output.ok("launcher is closed")
@@ -160,7 +184,7 @@ def executable_path(repo_root: Path, ui: Ui, config: str) -> Path:
 
 
 def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = False, sync_mod: bool = True,
-          game_path: Path | None = None, force: bool = False, assume_yes: bool = False) -> Path:
+          game_path: Path | None = None, force: bool = False, assume_yes: bool = False, wait: bool = False) -> Path:
     """Restore, (unless validate is False) apply `dotnet format` and run the tests, build the launcher, and
     return the path of its executable. Each step is skipped when nothing it reads is newer than its output (see freshness)
     unless force is set. Then (unless sync_mod is False) brings the launcher's own Workshop item, the local mod folder
@@ -209,7 +233,7 @@ def build(repo_root: Path, ui: Ui, config: str, validate: bool, dry_run: bool = 
     launcher_inputs = [p for p in inputs if loader_dir not in p.parents]
     launcher_reason = freshness.stale_reason([exe], []) or freshness.stale_reason([launcher_stamp], launcher_inputs)
     if force or launcher_reason is not None:
-        require_launcher_closed()  # only a build overwrites the launcher's exe
+        require_launcher_closed(repo_root, wait)  # only a build overwrites the launcher's exe
         if not restored:
             output.step("restore")
             dotnet_checks.run_dotnet_restore(repo_root)
@@ -303,6 +327,11 @@ def add_arguments(parser) -> None:
         "--yes",
         action="store_true",
         help="answer yes to every question (the mod folder sync's \"newer copy replaces the older\") instead of waiting for input. Agents always pass it.",
+    )
+    parser.add_argument(
+        "--wait",
+        action="store_true",
+        help="when the launcher is running (it locks its own exe), keep the build, say it is pending the launcher being closed, and go on by itself the moment it is. Run it in the background. A newer --wait run takes over; gives up after 12 hours.",
     )
     parser.add_argument("--dry-run", action="store_true", help="print what would happen; build and run nothing.")
     output.add_color_argument(parser)
