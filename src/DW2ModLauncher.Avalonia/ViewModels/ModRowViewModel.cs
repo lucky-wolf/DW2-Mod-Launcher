@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Windows.Input;
 using Avalonia.Media.Imaging;
@@ -66,9 +67,22 @@ namespace DW2ModLauncher.Avalonia.ViewModels
 
         public string Name { get { return Mod.DisplayName ?? Mod.Id ?? "Unknown"; } }
         /// <summary>Where the mod lives, as the folder name under the mods folder;the subtitle under the source (local mods only), so same-named copies (XL, XL.bak) can be told apart.</summary>
-        public string FolderPath { get { return Mod.IsWorkshop || string.IsNullOrWhiteSpace(Mod.Folder) ? "" : ModDetails.SourceText(Mod, managedModsRoot); } }
+        /// <summary>The mod's folder under the mods folder, shown under "Local" for a local mod; not for a Workshop copy or a mod from GitHub, where the folder says nothing worth showing.</summary>
+        public string FolderPath { get { return Mod.IsWorkshop || IsFromGitHub || string.IsNullOrWhiteSpace(Mod.Folder) ? "" : ModDetails.SourceText(Mod, managedModsRoot); } }
+        private bool IsFromGitHub { get { return !Mod.IsWorkshop && !IsOwnMod && FromCatalog != null && FromCatalog(Mod); } }
         public bool HasFolderPath { get { return FolderPath.Length > 0; } }
-        public string Source { get { return Mod.SourceName ?? ""; } }
+        /// <summary>Whether the launcher has a record of this local mod coming from the mod catalog (see CatalogInstalls).</summary>
+        public Func<ModInfo, bool> FromCatalog { get; set; }
+
+        /// <summary>Where the mod came from, for the Source column: a local mod by someone else that the launcher took from the mod catalog says GitHub instead of "Local".</summary>
+        public string Source
+        {
+            get
+            {
+                if (IsFromGitHub && Strings != null) return Strings("SourceGitHub");
+                return Mod.SourceName ?? "";
+            }
+        }
         public string Author { get { return Mod.Author ?? ""; } }
 
         /// <summary>Whether the Steam Workshop is a publishing channel the player uses (the Use Steam setting); the Steam dot shows only then. Read live, so a settings change needs only RefreshPublishState.</summary>
@@ -121,6 +135,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
         public bool HasUnreleasedCount { get { return UnreleasedCount > 0; } }
+
+        private string compatIssueTip;
+        /// <summary>What the "Compatible with" list of an own mod still has open (hooks overlapping another mod's that are not marked, or marks gone stale), for the warning icon's tooltip; null when nothing is.</summary>
+        public string CompatIssueTip { get { return compatIssueTip; } set { if (Set(ref compatIssueTip, value)) Raise(nameof(HasCompatIssue)); } }
+        public bool HasCompatIssue { get { return !string.IsNullOrEmpty(compatIssueTip); } }
         public string UnreleasedCountText { get { return "(" + UnreleasedCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"; } }
 
         /// <summary>Whether the player trusts a mod (the mod, and the key its files verify against, or null): the launcher's own trust test, read live.</summary>
@@ -179,7 +198,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsVisUnlisted { get { return Mod.Visibility == DW2ModLauncher.Core.Services.Publishing.ModVisibility.Unlisted; } }
         /// <summary>A local mod that was never published gets a cloud-with-slash instead, so the column is never empty for a mod we know about.</summary>
         public bool IsNotPublished { get { return Mod.PublishStatus == PublishStatus.Unpublished; } }
-        public bool HasVisibility { get { return Mod.Visibility.HasValue || IsNotPublished; } }
+        /// <summary>The Steam visibility mark is for the player's own mods; someone else's mod (a catalog download) says nothing about it.</summary>
+        public bool HasVisibility { get { return IsOwnMod && (Mod.Visibility.HasValue || IsNotPublished); } }
         public string VisibilityTip
         {
             get

@@ -97,6 +97,13 @@ namespace DW2ModLauncher.Core.Models
         public bool CatalogEnabled { get; set; } = true;
         /// <summary>Update the mods installed from the catalog by itself when it has a newer release, as Steam does for subscriptions. On by default.</summary>
         public bool CatalogAutoUpdate { get; set; } = true;
+        /// <summary>What the Browse window was last left on, restored each time it opens: the search text, the kind (null = all kinds), the tag (null = all tags) and the order (a CatalogSort name; null = the default order).</summary>
+        public string CatalogFilterText { get; set; }
+        /// <summary>The local mods that came from the mod catalog (GitHub), by uid (see CatalogInstalls). Null until the first one is recorded.</summary>
+        public Dictionary<string, DW2ModLauncher.Core.Services.Catalog.CatalogInstallRecord> CatalogInstalls { get; set; }
+        public string CatalogKind { get; set; }
+        public string CatalogTag { get; set; }
+        public string CatalogSortName { get; set; }
         /// <summary>Catalog code mods the player agreed to trust (CatalogTrust): each a mod uid with the author and source the player was shown. Never filled by anything but the player's own Yes.</summary>
         public List<Services.Catalog.TrustedCatalogMod> TrustedCatalogMods { get; set; } = new List<Services.Catalog.TrustedCatalogMod>();
         /// <summary>Sign mods this author publishes (docs/plans/mod-signing.md). Off by default: signing is opt-in, and needs the author key made or imported in Settings.</summary>
