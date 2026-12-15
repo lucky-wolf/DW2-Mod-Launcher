@@ -1,5 +1,5 @@
 {
-  "announced": "1.1.15",
-  "last": "## DW2 Mod Launcher 1.1.15\n- A mod not listed in mods.json shows disabled, and with no mods.json no mod shows enabled\n- The status bar says when there is no mods.json yet\n",
-  "recordedUtc": "2026-12-15T15:57:15+00:00"
+  "announced": "1.1.16",
+  "last": "## DW2 Mod Launcher 1.1.16\n- The mod preview picture keeps its own proportions, with no black backdrop\n- Open Save Game Folder, Continue and bug reports find saves a save-managing mod moved\n- Bug report can include your latest save (off by default)\n- The modified dots, changelog count and warning sit right after the mod name, which is trimmed to keep them in view\n",
+  "recordedUtc": "2026-12-15T19:34:00+00:00"
 }

@@ -28,6 +28,8 @@ namespace DW2ModLauncher.Core.Models
         public string LastWorkshopUpdateCheckUtc { get; set; }
         /// <summary>Ask GitHub for a newer launcher release at startup (and offer to install it).</summary>
         public bool CheckForLauncherUpdates { get; set; } = true;
+        /// <summary>The About box's "Include my latest save" box: a bug report then also holds the newest save. Off by default, saves are large and private.</summary>
+        public bool BugReportIncludesSave { get; set; }
         /// <summary>A launcher version the user chose "Skip this version" for; the startup check stays quiet about exactly that one.</summary>
         public string SkippedLauncherVersion { get; set; } = "";
         public Dictionary<string, bool> SelectedMods { get; set; }
