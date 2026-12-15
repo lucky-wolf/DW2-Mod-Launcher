@@ -53,7 +53,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return false;
         }
         /// <summary>A local mod with files changed since its last publish on a channel that is on (the same test as the list's gold dots), or one never published to Steam while Steam is on (unreleased). A mod marked never-publish is neither (its statuses are NotApplicable).</summary>
-        public bool IsModified { get { return !Mod.IsWorkshop && ((SteamOn != null && SteamOn() && (Mod.PublishStatus == PublishStatus.Changed || Mod.PublishStatus == PublishStatus.Unpublished)) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
+        public bool IsModified { get { return !Mod.IsWorkshop && !IsFromCatalog && ((SteamOn != null && SteamOn() && (Mod.PublishStatus == PublishStatus.Changed || Mod.PublishStatus == PublishStatus.Unpublished)) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
         /// <summary>The game has never run with this mod (no played version on record, set by the list's MarkUpdatedRows). A mod without a version cannot be tracked, so it is never new.</summary>
         public bool NeverPlayed { get { return neverPlayed; } set { if (Set(ref neverPlayed, value)) Raise(nameof(IsNew)); } }
         private bool neverPlayed;
@@ -68,18 +68,18 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public string Name { get { return Mod.DisplayName ?? Mod.Id ?? "Unknown"; } }
         /// <summary>Where the mod lives, as the folder name under the mods folder;the subtitle under the source (local mods only), so same-named copies (XL, XL.bak) can be told apart.</summary>
         /// <summary>The mod's folder under the mods folder, shown under "Local" for a local mod; not for a Workshop copy or a mod from GitHub, where the folder says nothing worth showing.</summary>
-        public string FolderPath { get { return Mod.IsWorkshop || IsFromGitHub || string.IsNullOrWhiteSpace(Mod.Folder) ? "" : ModDetails.SourceText(Mod, managedModsRoot); } }
-        private bool IsFromGitHub { get { return !Mod.IsWorkshop && !IsOwnMod && FromCatalog != null && FromCatalog(Mod); } }
+        public string FolderPath { get { return Mod.IsWorkshop || IsFromCatalog || string.IsNullOrWhiteSpace(Mod.Folder) ? "" : ModDetails.SourceText(Mod, managedModsRoot); } }
+        private bool IsFromCatalog { get { return !Mod.IsWorkshop && !IsOwnMod && FromCatalog != null && FromCatalog(Mod); } }
         public bool HasFolderPath { get { return FolderPath.Length > 0; } }
         /// <summary>Whether the launcher has a record of this local mod coming from the mod catalog (see CatalogInstalls).</summary>
         public Func<ModInfo, bool> FromCatalog { get; set; }
 
-        /// <summary>Where the mod came from, for the Source column: a local mod by someone else that the launcher took from the mod catalog says GitHub instead of "Local".</summary>
+        /// <summary>Where the mod came from, for the Source column: a local mod by someone else that the launcher took from the mod catalog says "Mod Catalog" instead of "Local".</summary>
         public string Source
         {
             get
             {
-                if (IsFromGitHub && Strings != null) return Strings("SourceGitHub");
+                if (IsFromCatalog && Strings != null) return Strings("SourceCatalog");
                 return Mod.SourceName ?? "";
             }
         }
@@ -89,8 +89,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public System.Func<bool> SteamOn { get; set; }
         /// <summary>Whether GitHub is a publishing channel the player uses (the Publish to GitHub setting); the GitHub dot shows only then, and only for a mod that names a release repository.</summary>
         public System.Func<bool> GitHubOn { get; set; }
-        private bool UseSteam { get { return SteamOn != null && SteamOn(); } }
-        private bool UseGitHub { get { return GitHubOn != null && GitHubOn() && Mod.GitHubStatus != PublishStatus.NotApplicable; } }
+        private bool UseSteam { get { return !IsFromCatalog && SteamOn != null && SteamOn(); } }
+        private bool UseGitHub { get { return !IsFromCatalog && GitHubOn != null && GitHubOn() && Mod.GitHubStatus != PublishStatus.NotApplicable; } }
 
         // The first dot beside a mod's name is its Steam Workshop state, the second its GitHub state. Gold: the folder differs from the last publish to that channel.
         // Green: it matches. Gray: Steam, never published; GitHub, a release repository is named but no release was recorded here (tracked from the next one).

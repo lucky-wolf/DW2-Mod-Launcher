@@ -129,12 +129,13 @@
                     <Path IsVisible="{Binding IsNoCode}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2GreenLight}" ToolTip.Tip="{Binding NoCodeTip}" Data="M12,1 L3,5 V11 C3,16.55 6.84,21.74 12,23 C17.16,21.74 21,16.55 21,11 V5 Z M7.2,12.4 L10,15.2 L16.8,8.4" />
                   </Panel>
                 </StackPanel>
-                <StackPanel views:ColumnRowPanel.ColumnId="name" Classes="dim" Orientation="Horizontal" Spacing="8" Margin="4,0">
-                  <Image Source="{Binding Thumbnail}" Width="72" Height="48" Stretch="Uniform" />
-                  <TextBlock Classes="health" Classes.updated="{Binding IsNew}" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- A Grid, not a horizontal StackPanel: the name column gets the width left over and the name is trimmed with an ellipsis instead of running into the Source column. -->
+                <Grid views:ColumnRowPanel.ColumnId="name" Classes="dim" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="4,0">
+                  <Image Grid.Column="0" Source="{Binding Thumbnail}" Width="72" Height="48" Stretch="Uniform" />
+                  <TextBlock Grid.Column="1" Margin="8,0,0,0" Classes="health" Classes.updated="{Binding IsNew}" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <!-- The first dot is the Steam Workshop state, the second the GitHub state; each shows only when its channel is on in Settings. -->
                   <!-- Stacked: Steam above, GitHub below. An absent dot takes no room, so a lone one is centered. -->
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" Margin="0,0,0,4">
+                  <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" Margin="8,0,0,4">
                     <Panel HorizontalAlignment="Center">
                       <TextBlock Text="●" FontSize="11" LineHeight="12" Foreground="{StaticResource Dw2Gold}" IsVisible="{Binding SteamDotChanged}" ToolTip.Tip="{Binding SteamDotTip}" />
                       <TextBlock Text="●" FontSize="11" LineHeight="12" Foreground="{StaticResource Dw2Green}" IsVisible="{Binding SteamDotCurrent}" ToolTip.Tip="{Binding SteamDotTip}" />
@@ -149,10 +150,10 @@
                     </Panel>
                   </StackPanel>
                   <!-- How many lines the mod's changelog holds under Unreleased. -->
-                  <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding UnreleasedCountText}" IsVisible="{Binding HasUnreleasedCount}" />
+                  <TextBlock Grid.Column="3" Margin="8,0,0,0" Classes="muted" VerticalAlignment="Center" Text="{Binding UnreleasedCountText}" IsVisible="{Binding HasUnreleasedCount}" />
                   <!-- Compatibility questions still open on this mod: open Edit Properties or Publish to see and settle them. Material Design Icons, Apache-2.0: warning -->
-                  <PathIcon IsVisible="{Binding HasCompatIssue}" Width="14" Height="14" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding CompatIssueTip}" Data="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
-                </StackPanel>
+                  <PathIcon Grid.Column="4" Margin="8,0,0,0" IsVisible="{Binding HasCompatIssue}" Width="14" Height="14" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding CompatIssueTip}" Data="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
+                </Grid>
                 <StackPanel views:ColumnRowPanel.ColumnId="source" Classes="dim" Margin="6,0" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Classes="health" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />

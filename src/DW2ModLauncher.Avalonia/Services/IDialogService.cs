@@ -14,13 +14,27 @@ namespace DW2ModLauncher.Avalonia.Services
     }
 
     /// <summary>Where one step of a multi-step job stands.</summary>
-    public enum StepState { Waiting, Running, Done, Failed }
+    public enum StepState { Waiting, Running, Done, Failed, None, NotApplicable }
 
     /// <summary>An open steps box. Call <see cref="Set"/> on the UI thread.</summary>
     public interface IStepsHandle : IDisposable
     {
         void Set(int index, StepState state);
         /// <summary>Takes the Cancel button away (and keeps it away) once nothing left can be cancelled.</summary>
+        void HideCancel();
+    }
+
+    /// <summary>The columns of the batch publish grid, after the mod's name and before its version.</summary>
+    public enum BatchColumn { Check, Steam, GitHub }
+
+    /// <summary>An open batch publish grid: one row per mod, a column each for the check, the Steam upload and the GitHub release. Call on the UI thread.</summary>
+    public interface IBatchGridHandle : IDisposable
+    {
+        void Set(int row, BatchColumn column, StepState state);
+        void SetVersion(int row, string version);
+        /// <summary>The run is over: the grid stays up as the summary, its one button now reading <paramref name="okText"/>; completes when the author closes it.</summary>
+        Task WaitForOkAsync(string okText);
+        /// <summary>Takes the Cancel button away once nothing left can be cancelled.</summary>
         void HideCancel();
     }
 
@@ -82,6 +96,11 @@ namespace DW2ModLauncher.Avalonia.Services
         /// (all start waiting); dispose the result to close it. Cancel behaves as in <see cref="ShowBusy"/>.
         /// </summary>
         IStepsHandle ShowSteps(IReadOnlyList<string> labels, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel);
+        /// <summary>
+        /// Shows a modal grid for a batch publish: one row per name in <paramref name="names"/>, with the five <paramref name="headers"/> (name, check, Steam,
+        /// GitHub, version). Every mark starts empty; dispose the result to close it. Cancel behaves as in <see cref="ShowBusy"/>.
+        /// </summary>
+        IBatchGridHandle ShowBatchGrid(IReadOnlyList<string> names, IReadOnlyList<string> headers, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel);
         /// <summary>
         /// Shows a modal progress bar with a Cancel button that cancels <paramref name="cancel"/>; dispose the result to close it.
         /// </summary>
