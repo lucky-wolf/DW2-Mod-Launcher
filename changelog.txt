@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 1.1.14 (2026-12-14)
+- A mod taken from the mod catalog shows Mod Catalog as its source instead of GitHub
+- A mod taken from the mod catalog no longer shows a Steam or GitHub status dot, and never counts as modified
+
 ## 1.1.13 (2026-12-14)
 - A mod the launcher took from the mod catalog shows GitHub as its source instead of Local; the launcher records each install (and recognizes earlier downloads at its next catalog check)
 - The Steam visibility mark (public, private, not published) shows only on your own mods

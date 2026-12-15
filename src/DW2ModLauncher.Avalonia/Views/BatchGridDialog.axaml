@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DW2ModLauncher.Avalonia.Views.BatchGridDialog"
+        SizeToContent="WidthAndHeight" MinWidth="520" MaxHeight="720"
+        WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
+  <StackPanel Margin="24" Spacing="18">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="560">
+      <Grid Name="Table" ColumnSpacing="22" RowSpacing="10" />
+    </ScrollViewer>
+    <Button Name="CancelButton" IsVisible="False" HorizontalAlignment="Center" MinWidth="110" />
+  </StackPanel>
+</Window>

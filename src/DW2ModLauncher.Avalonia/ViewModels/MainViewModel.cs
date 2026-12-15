@@ -2802,10 +2802,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             public static PublishOutcome Failure(string text) { return new PublishOutcome { Text = text, NeedsAttention = true }; }
         }
 
-        /// <summary>Stands in for the steps box during a batch, whose own progress window already shows where it is.</summary>
-        private sealed class SilentSteps : IStepsHandle
+        /// <summary>Stands in for the steps box during a batch: step 0 (Steam) and step 1 (GitHub) land in this mod's row of the batch grid, which stays open and keeps its Cancel.</summary>
+        private sealed class RowSteps : IStepsHandle
         {
-            public void Set(int index, StepState state) { }
+            private readonly IBatchGridHandle grid;
+            private readonly int row;
+            public RowSteps(IBatchGridHandle grid, int row) { this.grid = grid; this.row = row; }
+            public void Set(int index, StepState state) { grid?.Set(row, index == 0 ? BatchColumn.Steam : BatchColumn.GitHub, state); }
             public void HideCancel() { }
             public void Dispose() { }
         }
@@ -2867,9 +2870,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// nothing is asked or announced: what a single publish says in dialogs goes into the outcome instead (the batch scan has cleared every question first).
         /// </summary>
         /// <summary>Publishes, and a mod the author just published counts as run with that version: publishing is no news to the one who did it.</summary>
-        private async Task<PublishOutcome> RunPublishAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null)
+        private async Task<PublishOutcome> RunPublishAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null, IStepsHandle batchSteps = null)
         {
-            PublishOutcome outcome = await RunPublishCoreAsync(plan, batch, batchCancel);
+            PublishOutcome outcome = await RunPublishCoreAsync(plan, batch, batchCancel, batchSteps);
             if (outcome != null && outcome.Published)
             {
                 string key = PlayedKey(plan.Mod);
@@ -2885,7 +2888,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return outcome;
         }
 
-        private async Task<PublishOutcome> RunPublishCoreAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null)
+        private async Task<PublishOutcome> RunPublishCoreAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null, IStepsHandle batchSteps = null)
         {
             ModInfo mod = plan.Mod;
             ModPublishMetadata metadata = plan.Metadata;
@@ -2919,7 +2922,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // Not going to Steam for this publish: no Steam checks or upload, just the identity stamp, the release and the changelog stamp.
             if (!editor.ToSteam)
             {
-                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch);
+                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch, batchSteps);
             }
 
             // Publishing a version that already went out, without raising it, replaces that version's content for everyone who has it: make sure that is meant.
@@ -3063,7 +3066,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 IModPublisher publisher = ModPublisherFactory.Create(uint.Parse(SteamLocator.AppId));
                 ModPublishResult result;
                 // Stay modal until Steam answers; Cancel only appears if that takes a while.
-                steps = batch ? new SilentSteps() : editor.ToGitHub ? Dialogs.ShowSteps(new[] { T("PublishRunning"), T("ReleaseRunning") }, T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
+                steps = batch ? batchSteps : editor.ToGitHub ? Dialogs.ShowSteps(new[] { T("PublishRunning"), T("ReleaseRunning") }, T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
                 steps?.Set(0, StepState.Running);
                 IDisposable busy = steps == null ? Dialogs.ShowBusy(T("PublishRunning"), T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
                 try { result = await Task.Run(() => publisher.Publish(request)); }
@@ -3252,15 +3255,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             publishRunning = true;
             PublishCommand.RaiseCanExecuteChanged();
             List<PublishPlan> plans = new List<PublishPlan>();
-            // One window lists the mods for the whole run: they tick off as they are checked, then again as each is sent. Its Cancel stops the run.
+            // One grid lists the mods for the whole run: a Check column ticks down every row first, then each row's Steam and GitHub marks follow in turn, with the version being sent. Its Cancel stops the run.
             CancellationTokenSource cancel = new CancellationTokenSource();
-            IStepsHandle progress = null;
+            IBatchGridHandle progress = null;
             try
             {
                 List<ModRowViewModel> rows = SelectedRows.ToList();
                 SetStatus(T("BatchPublishScanning", ("Count", rows.Count)));
                 string NameOf(ModInfo m) { return m.DisplayName ?? m.Id ?? m.Folder; }
-                progress = Dialogs.ShowSteps(rows.Select(r => NameOf(r.Mod)).ToList(), T("BatchPublishTitle"), T("Cancel"), TimeSpan.FromSeconds(1), cancel);
+                progress = Dialogs.ShowBatchGrid(rows.Select(r => NameOf(r.Mod)).ToList(), new[] { L["ModName"], T("BatchColCheck"), T("BatchColSteam"), L["MarkUpToDateTargetGitHub"], L["Version"] }, T("BatchPublishTitle"), T("Cancel"), TimeSpan.FromSeconds(1), cancel);
                 await LetUiPaintAsync();
                 if (rows.Any(r => !r.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(r.Mod.WorkshopId))) await RefreshSteamStatusAsync();
                 List<string> problems = new List<string>();
@@ -3271,7 +3274,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 {
                     if (cancel.IsCancellationRequested) { cancelledScan = true; break; }
                     ModRowViewModel row = rows[r];
-                    progress.Set(r, StepState.Running);
+                    progress.Set(r, BatchColumn.Check, StepState.Running);
                     await LetUiPaintAsync();
                     ModInfo mod = managedMods.FirstOrDefault(m => !m.IsWorkshop && !row.Mod.IsWorkshop && string.Equals(m.Folder, row.Mod.Folder, StringComparison.OrdinalIgnoreCase)) ?? row.Mod;
                     string name = NameOf(mod);
@@ -3282,7 +3285,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     {
                         (PublishPlan plan, string problem) = await PreparePublishAsync(mod, false);
                         if (plan == null) problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", problem)));
-                        else if (plan.Editor.NothingToPublish) skipped.Add(name);
+                        else if (plan.Editor.NothingToPublish)
+                        {
+                            skipped.Add(name);
+                            progress.Set(r, BatchColumn.Steam, StepState.NotApplicable);
+                            progress.Set(r, BatchColumn.GitHub, StepState.NotApplicable);
+                        }
                         else
                         {
                             foreach (string found in BatchProblems(plan, row))
@@ -3291,7 +3299,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                             planRow.Add(r);
                         }
                     }
-                    progress.Set(r, problems.Count > before ? StepState.Failed : StepState.Done);
+                    progress.Set(r, BatchColumn.Check, problems.Count > before ? StepState.Failed : StepState.Done);
                 }
                 if (cancelledScan)
                 {
@@ -3307,8 +3315,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     return;
                 }
 
-                // Checked: go back through the mods that are to be sent.
-                foreach (int r in planRow) progress.Set(r, StepState.Waiting);
+                // Checked: the mods that are to be sent wait their turn, each with the version it will go out as.
+                for (int i = 0; i < plans.Count; i++)
+                {
+                    progress.SetVersion(planRow[i], plans[i].Metadata.Version);
+                    progress.Set(planRow[i], BatchColumn.Steam, plans[i].Editor.ToSteam ? StepState.Waiting : StepState.NotApplicable);
+                    progress.Set(planRow[i], BatchColumn.GitHub, plans[i].Editor.ToGitHub ? StepState.Waiting : StepState.NotApplicable);
+                }
                 List<string> lines = new List<string>();
                 int done = 0;
                 for (int i = 0; i < plans.Count; i++)
@@ -3325,17 +3338,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     int choice = 0;
                     while (true)
                     {
-                        progress.Set(planRow[i], StepState.Running);
                         SetStatus(T("BatchPublishRunning", ("Mod", name), ("Index", i + 1), ("Total", plans.Count)));
                         await LetUiPaintAsync();
-                        try { outcome = await RunPublishAsync(plan, true, cancel); }
+                        try { outcome = await RunPublishAsync(plan, true, cancel, new RowSteps(progress, planRow[i])); }
                         catch (Exception ex)
                         {
                             Logger.LogException("Publish " + name + " in a batch", ex);
                             outcome = PublishOutcome.Failure(ex.Message);
                         }
-                        if (outcome.Published) { progress.Set(planRow[i], StepState.Done); break; }
-                        progress.Set(planRow[i], StepState.Failed);
+                        if (outcome.Published) break;
+                        if (plan.Editor.ToSteam) progress.Set(planRow[i], BatchColumn.Steam, StepState.Failed);
                         if (cancel.IsCancellationRequested) { choice = 2; break; }
                         string failure = T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus")));
                         choice = await Dialogs.ChooseAsync(failure, T("PublishTitle"), new[] { T("ReleaseRetry"), T("BatchSkip"), T("Cancel") });
@@ -3344,7 +3356,6 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     if (outcome.Published)
                     {
                         done++;
-                        lines.Add(T("BatchPublishedLine", ("Mod", name), ("Version", plan.Metadata.Version)));
                         if (outcome.Text != null) lines.Add(outcome.Text);
                         continue;
                     }
@@ -3358,11 +3369,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     break;
                 }
                 foreach (string name in skipped) lines.Add(T("BatchSkippedLine", ("Mod", name)));
-                progress.Dispose();
-                progress = null;
+                bool allPublished = lines.Count == 0 && done == plans.Count && !cancel.IsCancellationRequested;
                 Refresh();
                 SetStatus(T("BatchPublishDoneStatus", ("Done", done), ("Total", plans.Count)));
-                await Dialogs.ShowMessageAsync(T("BatchPublishSummary", ("Done", done), ("Total", plans.Count), ("List", string.Join("\n", lines))), T("PublishTitle"));
+                // A clean run leaves the grid up as the summary, its button turned to OK; anything else closes it and explains in a message.
+                if (allPublished) await progress.WaitForOkAsync(Dialogs.OkText);
+                progress.Dispose();
+                progress = null;
+                // The grid already showed every mod and version; a summary only appears when something needs reading.
+                if (!allPublished) await Dialogs.ShowMessageAsync(T("BatchPublishSummary", ("Done", done), ("Total", plans.Count), ("List", string.Join("\n", lines))), T("PublishTitle"));
             }
             finally
             {
@@ -3470,7 +3485,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// A publish that does not go to Steam (the Publish dialog's Steam box is off): stamp the author and identity, make the GitHub release,
         /// then stamp the changelog. Anything that stops the release puts the version back, as a failed Steam upload does.
         /// </summary>
-        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch)
+        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch, IStepsHandle batchSteps = null)
         {
             string contentFolder = mod.ContentRoot ?? mod.Folder;
             try
@@ -3490,7 +3505,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             if (carryOver.SettingsChanged) SaveSettings();
             try
             {
-                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? new SilentSteps() : null);
+                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null);
                 // A failure is offered again on the spot; only a declined or abandoned release puts the version back.
                 bool failureShown = false;
                 while (!batch && report.Failed)
@@ -3498,7 +3513,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     failureShown = true;
                     if (await Dialogs.ChooseAsync(report.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) != 0) break;
                     failureShown = false;
-                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? new SilentSteps() : null);
+                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null);
                 }
                 if (!report.Released)
                 {
