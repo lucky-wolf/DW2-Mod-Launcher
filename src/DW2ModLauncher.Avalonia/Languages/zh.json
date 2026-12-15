@@ -214,6 +214,8 @@
   "DragNeedsNoFilter": "请先清除筛选条件，再拖动模组调整顺序。列表中有隐藏项时，无法准确判断放置位置。",
   "ConflictWarningBody": "这些文件在 DW2 中可能相互覆盖。启动器不会自动合并它们。",
   "ModsJsonERROR": "mods.json 错误",
+  "ModsJsonMissing": "尚无 mods.json，因此没有启用任何 Mod",
+  "ModsFolderMissingForEnable": "Mod 文件夹不存在，因此无法创建 mods.json：{Folder}",
   "CloseGameBeforeProfileSwitch": "请先关闭 DW2，再切换配置方案。",
   "LoadOrderSaved": "加载顺序已保存。",
   "LoadOrderRuleBlocked": "以下模组未能移动：{Mods}。",

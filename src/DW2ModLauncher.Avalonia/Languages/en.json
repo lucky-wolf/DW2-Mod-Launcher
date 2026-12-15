@@ -204,6 +204,8 @@
   "DragNeedsNoFilter": "Clear the filter to drag rows: with mods hidden, a drop position would be ambiguous.",
   "ConflictWarningBody": "These may overwrite each other in DW2. No automatic merge will be performed.",
   "ModsJsonERROR": "mods.json ERROR",
+  "ModsJsonMissing": "No mods.json yet, so no mod is enabled",
+  "ModsFolderMissingForEnable": "The mods folder does not exist, so mods.json cannot be created: {Folder}",
   "CloseGameBeforeProfileSwitch": "Close DW2 before switching profiles.",
   "LoadOrderSaved": "Load order saved.",
   "LoadOrderRuleBlocked": "Not moved: {Mods}.",

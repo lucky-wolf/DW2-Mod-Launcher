@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 1.1.15 (2026-12-15)
+- A mod not listed in mods.json shows disabled, and with no mods.json no mod shows enabled
+- The status bar says when there is no mods.json yet
+
 ## 1.1.14 (2026-12-14)
 - A mod taken from the mod catalog shows Mod Catalog as its source instead of GitHub
 - A mod taken from the mod catalog no longer shows a Steam or GitHub status dot, and never counts as modified

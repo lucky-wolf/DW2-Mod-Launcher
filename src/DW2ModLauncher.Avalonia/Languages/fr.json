@@ -204,6 +204,8 @@
   "DragNeedsNoFilter": "Effacez le filtre pour faire glisser des lignes : avec des mods masqués, la position de dépôt serait ambiguë.",
   "ConflictWarningBody": "Ces fichiers peuvent s'écraser mutuellement dans DW2. Aucune fusion automatique ne sera effectuée.",
   "ModsJsonERROR": "ERREUR dans mods.json",
+  "ModsJsonMissing": "Pas encore de mods.json, donc aucun mod n’est activé",
+  "ModsFolderMissingForEnable": "Le dossier des mods n’existe pas, donc mods.json ne peut pas être créé : {Folder}",
   "CloseGameBeforeProfileSwitch": "Fermez DW2 avant de changer de profil.",
   "LoadOrderSaved": "Ordre de chargement enregistré.",
   "LoadOrderRuleBlocked": "Non déplacé : {Mods}.",

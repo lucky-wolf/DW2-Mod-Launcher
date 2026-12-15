@@ -7,7 +7,8 @@ namespace DW2ModLauncher.Core.Services
 {
     /// <summary>
     /// DW2's own mods.json load order as last read, plus the rules for deciding whether a mod counts as
-    /// enabled. When mods.json exists it is authoritative; otherwise the launcher's own saved selection is used.
+    /// enabled. mods.json is the only authority, as it is for the game: a mod it does not list is not enabled,
+    /// and with no mods.json no mod is.
     /// </summary>
     public class ModOrderState
     {
@@ -24,21 +25,14 @@ namespace DW2ModLauncher.Core.Services
 
         public bool IsSelected(ModInfo mod, LauncherSettings settings)
         {
-            if (mod == null) return false;
-            if (FileFound && !string.IsNullOrWhiteSpace(mod.ActiveToken)) return Contains(mod.ActiveToken);
-            bool selected;
-            if (settings.SelectedMods != null && settings.SelectedMods.TryGetValue(mod.Key, out selected)) return selected;
-            return false;
+            return mod != null && !string.IsNullOrWhiteSpace(mod.ActiveToken) && Contains(mod.ActiveToken);
         }
 
         // Red conflicts are based only on the authoritative enabled set.
         // Installed but disabled Workshop/local copies must not participate.
         public bool IsEnabledForConflict(ModInfo mod, LauncherSettings settings)
         {
-            if (mod == null || string.IsNullOrWhiteSpace(mod.ActiveToken)) return false;
-            if (FileFound) return Contains(mod.ActiveToken);
-            bool enabled;
-            return settings.SelectedMods != null && settings.SelectedMods.TryGetValue(mod.Key, out enabled) && enabled;
+            return IsSelected(mod, settings);
         }
     }
 }

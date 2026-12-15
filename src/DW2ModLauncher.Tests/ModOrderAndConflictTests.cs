@@ -107,15 +107,15 @@ namespace DW2ModLauncher.Tests
         // ---- enabled rules
 
         [Fact]
-        public void ModOrderState_UsesModsJsonWhenFound_ElseSavedSelection()
+        public void ModOrderState_ModsJsonIsTheOnlyAuthority_SavedSelectionIsIgnored()
         {
             ModInfo mod = new ModInfo { Id = "m", ActiveToken = "m" };
             LauncherSettings settings = new LauncherSettings();
             settings.SelectedMods[mod.Key] = true;
 
             ModOrderState noFile = new ModOrderState();
-            Assert.True(noFile.IsSelected(mod, settings));
-            Assert.True(noFile.IsEnabledForConflict(mod, settings));
+            Assert.False(noFile.IsSelected(mod, settings));
+            Assert.False(noFile.IsEnabledForConflict(mod, settings));
 
             ModOrderState file = new ModOrderState { FileFound = true, Order = new List<string>() };
             Assert.False(file.IsSelected(mod, settings));
