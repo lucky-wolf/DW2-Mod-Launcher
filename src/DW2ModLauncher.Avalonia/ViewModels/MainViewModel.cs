@@ -266,7 +266,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (gameState == GameState.Idle && LaunchMode == LaunchMode.Continue)
                 {
-                    string save = SaveGames.LatestName(settings.GameRoot);
+                    string save = SaveGames.LatestName(SaveFolder());
                     return save == null ? T("PlayContinueNoSave") : T("PlayContinueTooltip", ("Save", save));
                 }
                 return T(gameState == GameState.Launching ? "LaunchingButton" : gameState == GameState.Running ? "StopTooltip" : LaunchMode == LaunchMode.NewGame ? "PlayNewGameTooltip" : "PlayTooltip");
@@ -1774,9 +1774,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             catch (Exception ex) { var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher"); }
         }
 
+        /// <summary>Where the saves are: the folder an enabled save-managing mod names, else the game's own.</summary>
+        private string SaveFolder()
+        {
+            bool manages = OrderedEnabledMods().Any(m => LauncherMetaReader.Read(m)?.managesSaves == true);
+            return SaveGames.Folder(settings.GameRoot, manages, out bool _);
+        }
+
         private void OpenSaveGameFolder()
         {
-            string path = Path.Combine(settings.GameRoot, "data/SavedGames");
+            string path = SaveFolder();
             try
             {
                 if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) { var _ = Dialogs.ShowMessageAsync(T("FolderNotFound"), "DW2 Mod Launcher"); return; }
@@ -1815,6 +1822,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 "DW2 Mod Launcher " + AppVersion.Display,
                 System.Runtime.InteropServices.RuntimeInformation.OSDescription,
                 "Game folder: " + settings.GameRoot,
+                "Saves folder: " + SaveFolder(),
                 "Enabled mods (" + enabled.Count + "): " + string.Join(", ", enabled.Select(m => (m.DisplayName ?? m.Id) + (string.IsNullOrEmpty(m.Version) ? "" : " " + m.Version))),
             };
             return (logs, BugReport.Summary(header, logs, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
@@ -1844,6 +1852,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 List<BugReport.Source> files = new List<BugReport.Source>(logs);
                 string modsJson = ModsJsonPath();
                 if (File.Exists(modsJson)) files.Add(new BugReport.Source { Path = modsJson, EntryName = "Mods/" + Path.GetFileName(modsJson) });
+                if (settings.BugReportIncludesSave)
+                {
+                    FileInfo save = SaveGames.Latest(SaveFolder());
+                    if (save == null) { await Dialogs.ShowMessageAsync(T("BugReportNoSave"), "DW2 Mod Launcher"); return; }
+                    files.Add(new BugReport.Source { Path = save.FullName, EntryName = "Saves/" + save.Name });
+                }
                 string zipPath = Path.Combine(downloads, BugReport.ZipName(DateTime.Now));
                 long size = BugReport.WriteZip(zipPath, summary, files);
                 string message = T("BugReportCreated", ("Size", ByteSize.Format(size)));
@@ -3721,6 +3735,19 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.CheckForLauncherUpdates == value) return;
                 settings.CheckForLauncherUpdates = value;
+                SaveSettings();
+                Raise();
+            }
+        }
+
+        /// <summary>The About box's "Include my latest save in the bug report" box.</summary>
+        public bool BugReportIncludesSave
+        {
+            get { return settings.BugReportIncludesSave; }
+            set
+            {
+                if (settings.BugReportIncludesSave == value) return;
+                settings.BugReportIncludesSave = value;
                 SaveSettings();
                 Raise();
             }
