@@ -200,6 +200,8 @@
   "DragNeedsNoFilter": "Чтобы перетаскивать строки, очистите фильтр: при скрытых модах место вставки неоднозначно.",
   "ConflictWarningBody": "В DW2 они могут перезаписать друг друга. Автоматическое слияние не выполняется.",
   "ModsJsonERROR": "ОШИБКА mods.json",
+  "ModsJsonMissing": "Файла mods.json пока нет, поэтому ни один мод не включён",
+  "ModsFolderMissingForEnable": "Папки модов не существует, поэтому mods.json создать нельзя: {Folder}",
   "CloseGameBeforeProfileSwitch": "Закройте DW2 перед переключением профилей.",
   "LoadOrderSaved": "Порядок загрузки сохранён.",
   "LoadOrderRuleBlocked": "Не перемещено: {Mods}.",

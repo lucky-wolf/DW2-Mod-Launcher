@@ -200,6 +200,8 @@
   "DragNeedsNoFilter": "行をドラッグするには絞り込みを解除してください。Modが隠れていると、ドロップ位置が曖昧になります。",
   "ConflictWarningBody": "DW2では上書き競合になる可能性があります。自動マージは行いません。",
   "ModsJsonERROR": "mods.json 読込失敗",
+  "ModsJsonMissing": "mods.json がまだないため、有効な Mod はありません",
+  "ModsFolderMissingForEnable": "Mod フォルダーが存在しないため、mods.json を作成できません: {Folder}",
   "CloseGameBeforeProfileSwitch": "DW2を終了してから切り替えてください。",
   "LoadOrderSaved": "ロード順を保存しました。",
   "LoadOrderRuleBlocked": "移動しませんでした: {Mods}。",

@@ -71,13 +71,13 @@ namespace DW2ModLauncher.Core.Services
         }
 
         /// <summary>
-        /// Records the choice in the launcher's own settings (the caller saves them) and in DW2's mods.json.
-        /// On success the order state is updated in place.
+        /// Records the choice in DW2's mods.json and, once that is written, in the launcher's own settings (the caller saves them).
+        /// On success the order state is updated in place; on any other outcome nothing is recorded.
         /// </summary>
         public static SetEnabledResult SetEnabled(ModInfo mod, bool enabled, LauncherSettings settings, ModOrderState order, IList<string> listOrder = null)
         {
-            settings.SelectedMods[mod.Key] = enabled;
             SetEnabledResult result = SaveOrderSelection(mod, enabled, settings, order, listOrder);
+            if (result.Outcome == SetEnabledOutcome.Saved) settings.SelectedMods[mod.Key] = enabled;
             // An enabled mod always has a settings file holding every schema key (missing ones at their defaults).
             if (enabled && result.Outcome == SetEnabledOutcome.Saved)
             {

@@ -204,6 +204,8 @@
   "DragNeedsNoFilter": "Löschen Sie den Filter, um Zeilen zu ziehen: Bei ausgeblendeten Mods wäre die Ablageposition mehrdeutig.",
   "ConflictWarningBody": "Diese können sich in DW2 gegenseitig überschreiben. Es wird keine automatische Zusammenführung durchgeführt.",
   "ModsJsonERROR": "FEHLER in mods.json",
+  "ModsJsonMissing": "Noch keine mods.json, daher ist kein Mod aktiviert",
+  "ModsFolderMissingForEnable": "Der Mods-Ordner existiert nicht, daher kann mods.json nicht erstellt werden: {Folder}",
   "CloseGameBeforeProfileSwitch": "Beenden Sie DW2, bevor Sie das Profil wechseln.",
   "LoadOrderSaved": "Ladereihenfolge gespeichert.",
   "LoadOrderRuleBlocked": "Nicht verschoben: {Mods}.",

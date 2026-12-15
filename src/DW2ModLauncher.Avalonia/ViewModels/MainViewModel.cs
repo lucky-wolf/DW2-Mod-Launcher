@@ -667,6 +667,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             NormalizeSettings();
             modOrder = ModOrderStore.Read(ModsJsonPath());
+            if (!modOrder.FileFound && !modOrder.ReadFailed) Logger.Log("Load order", "No mods.json at " + (ModsJsonPath() ?? "(no mods folder set)") + ": no mod is enabled.");
             Dictionary<string, ModInfo> workshopState = ModLibrary.IndexWorkshopById(workshopMods);
             try { managedMods = ModScanner.ScanMods(settings.ManagedModsRoot, false, key => T(key)) ?? new List<ModInfo>(); }
             catch (Exception ex)
@@ -1387,6 +1388,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     return;
                 case SetEnabledOutcome.GameRunning:
                     await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher");
+                    Refresh();
+                    return;
+                case SetEnabledOutcome.NoModsFolder:
+                    await Dialogs.ShowMessageAsync(T("ModsFolderMissingForEnable", ("Folder", settings.ManagedModsRoot ?? "")), "DW2 Mod Launcher");
                     Refresh();
                     return;
                 case SetEnabledOutcome.WriteFailed:
@@ -4012,6 +4017,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             string conflictText = collisions.Count == 0 ? T("NoConflictsStatus") : T("ConflictFiles", ("Count", collisions.Count));
             string updateText = updates == 0 ? T("NoUpdatesUnchecked") : T("Updates", ("Count", updates));
             if (modOrder.ReadFailed) updateText = T("ModsJsonERROR");
+            else if (!modOrder.FileFound) updateText = T("ModsJsonMissing");
             SetStatus(T("DW2ModsWorkshopEnabled", ("Local", managedMods.Count), ("Workshop", workshopMods.Count), ("Enabled", selected), ("Conflicts", conflictText), ("Updates", updateText)));
         }
 
