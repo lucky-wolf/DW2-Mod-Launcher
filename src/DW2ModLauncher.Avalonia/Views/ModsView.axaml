@@ -81,6 +81,7 @@
               <!-- Use it -->
               <MenuItem Header="{Binding L[ModSettings]}" Command="{Binding ModSettingsCommand}" />
               <MenuItem Header="{Binding L[OpenDocs]}" Command="{Binding OpenDocsCommand}" />
+              <MenuItem Header="{Binding L[OpenGuide]}" Command="{Binding OpenGuideCommand}" IsVisible="{Binding SelectedHasGuide}" />
               <MenuItem Header="{Binding L[SteamPage]}" Command="{Binding OpenSteamPageCommand}" IsVisible="{Binding SelectedHasSteamPage}" />
               <Separator />
               <!-- Inspect -->

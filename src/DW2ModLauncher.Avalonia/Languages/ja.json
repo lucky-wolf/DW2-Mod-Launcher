@@ -183,6 +183,7 @@
   "ModifiedFilterLabel": "変更あり ({Count})",
   "ModifiedModsOnlyTooltip": "SteamまたはGitHubに未公開の変更があるModだけを表示",
   "NewFilterLabel": "新規 ({Count})",
+  "NewPlaySubtitle": "新規 ({Count})",
   "NewModsOnlyTooltip": "新しいModだけを表示：ゲームがまだ実行していない、またはこのバージョンでは実行していないMod（名前が黄緑色のもの）",
   "OwnFilterLabel": "自分 ({Count})",
   "OwnModsOnlyTooltip": "自分のModだけを表示",

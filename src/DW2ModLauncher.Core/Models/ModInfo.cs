@@ -88,6 +88,8 @@ namespace DW2ModLauncher.Core.Models
         public string NoCodeKind { get; set; }
         public List<string> IncludedTools { get; set; }
         public List<string> IncludedDocuments { get; set; }
+        /// <summary>dw2modlauncher.json "docsUrl" (a valid http or https address), or null when the mod names none.</summary>
+        public string DocsUrl { get; set; }
         /// <summary>dw2modlauncher.json "minLauncherVersion", or null/empty when the mod names no floor.</summary>
         public string MinLauncherVersion { get; set; }
         /// <summary>dw2modlauncher.json "author", or null/empty when the mod names none.</summary>

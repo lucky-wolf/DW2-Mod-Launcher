@@ -257,6 +257,21 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void ReadModInfo_PicksUpDocsUrl_AndFlagsOneThatIsNotAWebAddress()
+        {
+            ModInfo good = MakeMod("guided", ("mod.json", "{}"), ("dw2modlauncher.json", "{\"docsUrl\":\" https://example.com/guide \"}"));
+            ModInfo bad = MakeMod("lost", ("mod.json", "{}"), ("dw2modlauncher.json", "{\"docsUrl\":\"ftp://example.com/guide\"}"));
+
+            ModInfo readGood = ModScanner.ReadModInfo(good.Folder, Path.Combine(good.Folder, "mod.json"), false, key => key);
+            ModInfo readBad = ModScanner.ReadModInfo(bad.Folder, Path.Combine(bad.Folder, "mod.json"), false, key => key);
+
+            Assert.Equal("https://example.com/guide", readGood.DocsUrl);
+            Assert.Null(readGood.LauncherJsonError);
+            Assert.Null(readBad.DocsUrl);
+            Assert.Contains("docsUrl", readBad.LauncherJsonError);
+        }
+
+        [Fact]
         public void MetLauncherRequirement_AddsNoCautionOrProblemLine()
         {
             ModInfo mod = new ModInfo { MinLauncherVersion = "0.0.1" };

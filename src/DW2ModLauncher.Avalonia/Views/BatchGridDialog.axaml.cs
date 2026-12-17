@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -64,6 +65,11 @@ namespace DW2ModLauncher.Avalonia.Views
                 Table.Children.Add(version);
                 versions.Add(version);
             }
+            // Size from the table itself: its width is fixed (only the height may be dragged), a long list starts no taller than 720.
+            Table.Measure(Size.Infinity);
+            double tableWidth = Table.DesiredSize.Width, tableHeight = Table.DesiredSize.Height;
+            MinWidth = MaxWidth = Width = Math.Max(520, tableWidth + 48);
+            Height = Math.Min(720, tableHeight + 42 + 58);
             CancelButton.Content = cancelText;
             CancelButton.Click += delegate
             {

@@ -167,6 +167,20 @@ namespace DW2ModLauncher.Core.Services
                 m.LauncherJsonError = launcherJsonError;
             }
             m.MinLauncherVersion = launcherMeta?.minLauncherVersion?.Trim();
+            string docsUrl = launcherMeta?.docsUrl?.Trim();
+            if (!string.IsNullOrEmpty(docsUrl))
+            {
+                if (Uri.TryCreate(docsUrl, UriKind.Absolute, out Uri docsUri) && (docsUri.Scheme == Uri.UriSchemeHttp || docsUri.Scheme == Uri.UriSchemeHttps))
+                {
+                    m.DocsUrl = docsUri.AbsoluteUri;
+                }
+                else
+                {
+                    string problem = "\"docsUrl\" must be an absolute http or https address, not \"" + docsUrl + "\"";
+                    Logger.Log("Parse dw2modlauncher.json", m.Folder + ": " + problem);
+                    m.LauncherJsonError ??= problem;
+                }
+            }
             m.Author = launcherMeta?.author?.Trim();
             m.Uid = ModUid.Normalize(launcherMeta?.uid);
             m.ReleaseRepo = string.IsNullOrWhiteSpace(launcherMeta?.releaseRepo) ? null : launcherMeta.releaseRepo.Trim();
