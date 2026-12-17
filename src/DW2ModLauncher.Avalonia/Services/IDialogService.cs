@@ -67,6 +67,9 @@ namespace DW2ModLauncher.Avalonia.Services
         /// <summary>The entered text (never blank), or null if the user cancelled. <paramref name="hint"/> turns the text typed so far into a note shown under the box.</summary>
         Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null, bool secret = false);
         /// <summary>The rename prompt: a title box and a folder box (the folder follows the title until edited). { title, folder }, or null if the user cancelled.</summary>
+        /// <summary>The language and the name of a new translation Mod, asked together. Returns { language text, name }, or null if cancelled.</summary>
+        Task<string[]> PromptTranslationModAsync(string title, string languageLabel, IList<string> languages, string nameLabel, Func<string, bool> languageInvalid, Func<string, string> languageHint, Func<string, string> nameHint);
+
         Task<string[]> PromptRenameAsync(string title, string intro, string titleLabel, string folderLabel, string initialTitle, string initialFolder, Func<string, string> folderFor, Func<string, string> hint, Func<string, bool> folderInvalid);
         /// <summary>Checks off topic tags from <paramref name="known"/> (the <paramref name="selected"/> ones start checked) and lets new ones be typed in (see TagPickerDialog); null if the user cancelled.</summary>
         Task<Views.TagSelection> PickTagsAsync(string title, string note, string placeholder, IList<string> known, IList<string> selected, string addText);

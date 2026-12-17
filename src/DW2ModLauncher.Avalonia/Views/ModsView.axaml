@@ -98,7 +98,8 @@
               <!-- Mod author commands (your own local mods only), straight in the menu -->
               <Separator IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[EditProperties]}" Command="{Binding EditPropertiesCommand}" IsVisible="{Binding SelectedIsOwn}" />
-              <MenuItem Header="{Binding L[AddTranslation]}" Command="{Binding AddTranslationCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[AddTranslation]}" Command="{Binding AddTranslationCommand}" />
+              <MenuItem Header="{Binding L[AddToTranslation]}" Command="{Binding AddToTranslationCommand}" />
               <MenuItem Header="{Binding L[RenameMod]}" Command="{Binding RenameModCommand}" IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[NewIdentity]}" Command="{Binding NewIdentityCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[NewIdentityTooltip]}" />
               <Separator IsVisible="{Binding SelectedIsOwn}" />
@@ -300,6 +301,7 @@
           </ItemsControl>
         </Expander>
         <Border Height="1" Background="{StaticResource Dw2Blue}" Margin="0,0,0,10" />
+        <views:BbCodeView Name="DescriptionView" Text="{Binding DetailDescription}" QuoteByFormat="{Binding L[DescriptionQuoteBy]}" CopyLinkText="{Binding L[CopyLinkAddress]}" CopyText="{Binding L[CopySelectedText]}" />
         <SelectableTextBlock TextWrapping="Wrap" Foreground="{StaticResource Dw2Muted}" Text="{Binding DetailText}" />
       </StackPanel>
       </ScrollViewer>

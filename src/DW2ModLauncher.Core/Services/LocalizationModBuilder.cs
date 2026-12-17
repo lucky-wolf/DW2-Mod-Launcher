@@ -38,12 +38,14 @@ namespace DW2ModLauncher.Core.Services
         /// <summary>
         /// The data files in the order the game merges them: by file name (case-insensitive); for the same name the game's own file
         /// comes first, then the Mods in load order. Only the top level of each folder is read, as the game does.
+        /// A Mod's patches folder is not read: patches only change the text of data that is already there. With <paramref name="includeBase"/> false
+        /// the game's own files are left out, for translating just those Mods.
         /// </summary>
-        public static List<string> CollectDataFiles(string gameRoot, IEnumerable<ModInfo> orderedEnabledMods)
+        public static List<string> CollectDataFiles(string gameRoot, IEnumerable<ModInfo> orderedEnabledMods, bool includeBase = true)
         {
             List<string> files = new List<string>();
             string data = Path.Combine(gameRoot ?? "", "data");
-            if (Directory.Exists(data)) files.AddRange(Directory.GetFiles(data, "*.xml", SearchOption.TopDirectoryOnly));
+            if (includeBase && Directory.Exists(data)) files.AddRange(Directory.GetFiles(data, "*.xml", SearchOption.TopDirectoryOnly));
             foreach (ModInfo mod in orderedEnabledMods ?? Enumerable.Empty<ModInfo>())
             {
                 string root = mod.ContentRoot ?? mod.Folder;
@@ -52,18 +54,6 @@ namespace DW2ModLauncher.Core.Services
             }
             // OrderBy is stable, so equal names keep the game-first, then mod-load order they were added in.
             return files.OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        /// <summary>
-        /// Only one Mod's own data files (top level of its content folder), for translating that Mod instead of the base game.
-        /// Its patches folder is not read: patches only change the text of data that is already there.
-        /// </summary>
-        public static List<string> CollectModDataFiles(ModInfo mod)
-        {
-            string root = mod?.ContentRoot ?? mod?.Folder;
-            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return new List<string>();
-            return Directory.GetFiles(root, "*.xml", SearchOption.TopDirectoryOnly)
-                .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         // Plain-text files the game reads display text from: "KEY ;text" lines, replaced as a whole file (the last Mod with that path wins).
@@ -90,20 +80,12 @@ namespace DW2ModLauncher.Core.Services
         }
 
         /// <summary>The game's text files (GameText.txt, Hints.txt, SystemNames.txt, dialog and Galactopedia texts), with the enabled Mods' versions replacing the game's.</summary>
-        public static List<LocalizationTextFile> CollectTextFiles(string gameRoot, IEnumerable<ModInfo> orderedEnabledMods)
+        public static List<LocalizationTextFile> CollectTextFiles(string gameRoot, IEnumerable<ModInfo> orderedEnabledMods, bool includeBase = true)
         {
             Dictionary<string, LocalizationTextFile> found = new Dictionary<string, LocalizationTextFile>(StringComparer.Ordinal);
-            AddTextFiles(Path.Combine(gameRoot ?? "", "data"), found);
+            if (includeBase) AddTextFiles(Path.Combine(gameRoot ?? "", "data"), found);
             foreach (ModInfo mod in orderedEnabledMods ?? Enumerable.Empty<ModInfo>())
                 AddTextFiles(mod.ContentRoot ?? mod.Folder, found);
-            return found.Values.OrderBy(f => f.Relative, StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        /// <summary>The text files of one Mod only.</summary>
-        public static List<LocalizationTextFile> CollectModTextFiles(ModInfo mod)
-        {
-            Dictionary<string, LocalizationTextFile> found = new Dictionary<string, LocalizationTextFile>(StringComparer.Ordinal);
-            AddTextFiles(mod?.ContentRoot ?? mod?.Folder, found);
             return found.Values.OrderBy(f => f.Relative, StringComparer.OrdinalIgnoreCase).ToList();
         }
 

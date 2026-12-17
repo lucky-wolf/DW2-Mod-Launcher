@@ -1,5 +1,5 @@
 {
-  "announced": "1.1.17",
-  "last": "## DW2 Mod Launcher 1.1.17\n- A mod can name an online guide in dw2modlauncher.json (\"docsUrl\"), and its right-click menu offers Open Guide\n",
-  "recordedUtc": "2026-12-17T06:15:02+00:00"
+  "announced": "1.1.18",
+  "last": "## DW2 Mod Launcher 1.1.18\n- Right-click a link in a description to copy its address\n- Creating a localization Mod asks what to translate: the selected Mod or Mods (when any are selected), Choose Mods, or the Base game; Mods are collected without the base game. The Create Mod button works with any selection\n- Right-click a Mod, Make translation Mod creates a new translation Mod of that Mod at once, with no questions about what to translate\n- A new translation Mod asks its language and its name together in one dialog, from Create Mod and from the right-click menu alike\n- Right-click a Mod, Add to existing translation adds that Mod's text to one of your translation Mods, leaving what it already has; both items work on any Mod\n- The launcher links its own illustrated player guide, offered as Open Guide in its right-click menu\n- A mod's description in the details pane is shown formatted the way Steam shows it: headings, bold, italic, lists, quotes, code and clickable links\n",
+  "recordedUtc": "2026-12-17T18:10:54+00:00"
 }

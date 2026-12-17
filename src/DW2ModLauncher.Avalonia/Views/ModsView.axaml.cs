@@ -33,6 +33,7 @@ namespace DW2ModLauncher.Avalonia.Views
         public ModsView()
         {
             InitializeComponent();
+            DescriptionView.LinkClicked += url => (DataContext as MainViewModel).OpenDescriptionLink(url);
             ModList.AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
             ModList.AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel);
             ModList.AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel);

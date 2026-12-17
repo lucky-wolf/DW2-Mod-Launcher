@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using DW2ModLauncher.Core.Models;
 using DW2ModLauncher.Core.Services.Publishing;
 
@@ -115,18 +114,19 @@ namespace DW2ModLauncher.Core.Services
             return names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        /// <summary>The mod's description as written (BBCode): the long descriptionFile overrides the short mod.json description; Steam's text only fills in when neither is local. Empty when there is none.</summary>
+        public static string Description(ModInfo mod)
+        {
+            string description = !string.IsNullOrWhiteSpace(mod.DescriptionOverride) ? mod.DescriptionOverride
+                : !string.IsNullOrWhiteSpace(mod.WorkshopDescription) ? mod.WorkshopDescription : mod.Description;
+            return string.IsNullOrWhiteSpace(description) ? "" : description.Trim();
+        }
+
+        /// <summary>The plain lines under the description (tools, documents, conflicts, Workshop info). The description itself is <see cref="Description"/>, shown as BBCode.</summary>
         public static string BuildText(ModInfo mod, bool isSelected, Func<string, string> t)
         {
             StringBuilder b = new StringBuilder();
-            // The long descriptionFile overrides the short mod.json description; Steam's text only fills in when neither is local.
-            string description = !string.IsNullOrWhiteSpace(mod.DescriptionOverride) ? mod.DescriptionOverride
-                : !string.IsNullOrWhiteSpace(mod.WorkshopDescription) ? mod.WorkshopDescription : mod.Description;
             // Source and enabled state are not repeated here: the list already shows the state, and SourceText sits above this text.
-            if (!string.IsNullOrWhiteSpace(description))
-            {
-                b.AppendLine(Regex.Replace(description.Trim(), "\\[/?[^\\]]+\\]", ""));
-                b.AppendLine();
-            }
             if (mod.IncludedTools != null && mod.IncludedTools.Count > 0)
             {
                 b.AppendLine();
