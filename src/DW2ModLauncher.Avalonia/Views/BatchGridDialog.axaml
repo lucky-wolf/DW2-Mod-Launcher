@@ -1,12 +1,15 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="DW2ModLauncher.Avalonia.Views.BatchGridDialog"
-        SizeToContent="WidthAndHeight" MinWidth="520" MaxHeight="720"
-        WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
-  <StackPanel Margin="24" Spacing="18">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="560">
+        MinHeight="200"
+        WindowStartupLocation="CenterOwner" CanResize="True" ShowInTaskbar="False">
+  <!-- Code-behind sizes the window to the table and fixes the width, so only the height can be dragged. The table takes the spare height and the footer holds Cancel / OK at the bottom edge. -->
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="24,24,24,18">
       <Grid Name="Table" ColumnSpacing="22" RowSpacing="10" />
     </ScrollViewer>
-    <Button Name="CancelButton" IsVisible="False" HorizontalAlignment="Center" MinWidth="110" />
-  </StackPanel>
+    <Border Grid.Row="1" Background="{StaticResource Dw2Void}" Padding="16,12" MinHeight="58">
+      <Button Name="CancelButton" IsVisible="False" HorizontalAlignment="Right" MinWidth="125" />
+    </Border>
+  </Grid>
 </Window>

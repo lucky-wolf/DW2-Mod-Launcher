@@ -197,6 +197,7 @@
   "ModifiedFilterLabel": "已修改 ({Count})",
   "ModifiedModsOnlyTooltip": "仅显示有尚未发布到 Steam 或 GitHub 的更改的你的模组",
   "NewFilterLabel": "新增 ({Count})",
+  "NewPlaySubtitle": "新增 ({Count})",
   "NewModsOnlyTooltip": "仅显示新模组：游戏尚未运行过的，或尚未用此版本运行过的（名称为青柠绿色）",
   "OwnFilterLabel": "我的 ({Count})",
   "OwnModsOnlyTooltip": "仅显示你自己的模组",

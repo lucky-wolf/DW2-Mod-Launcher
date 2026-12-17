@@ -66,10 +66,13 @@
           <!-- Modal split button: the main part runs the remembered mode; the arrow picks another mode (shown as the label until changed). -->
           <StackPanel Orientation="Horizontal" Spacing="1" Margin="0,-4,0,0">
             <Button Classes="play" Classes.stop="{Binding IsGameRunning}" Command="{Binding PlayCommand}" ToolTip.Tip="{Binding PlayTooltip}" Width="220" Height="46" HorizontalContentAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-                <Arc Classes="spinner" IsVisible="{Binding IsLaunching}" Width="18" Height="18" StartAngle="0" SweepAngle="270" Stroke="{StaticResource Dw2Gold}" StrokeThickness="3" VerticalAlignment="Center" />
-                <PathIcon IsVisible="{Binding IsGameIdle}" Width="16" Height="16" Data="M8 5v14l11-7z" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding PlayLabel}" VerticalAlignment="Center" />
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                  <Arc Classes="spinner" IsVisible="{Binding IsLaunching}" Width="18" Height="18" StartAngle="0" SweepAngle="270" Stroke="{StaticResource Dw2Gold}" StrokeThickness="3" VerticalAlignment="Center" />
+                  <PathIcon IsVisible="{Binding IsGameIdle}" Width="16" Height="16" Data="M8 5v14l11-7z" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding PlayLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock IsVisible="{Binding HasNewPlaySubtitle}" Text="{Binding NewPlaySubtitle}" FontSize="11" Foreground="{StaticResource Dw2Lime}" HorizontalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button Classes="play" Width="40" Height="46" IsVisible="{Binding IsGameIdle}" ToolTip.Tip="{Binding L[PlayModeTooltip]}">

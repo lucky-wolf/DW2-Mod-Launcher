@@ -197,6 +197,7 @@
   "ModifiedFilterLabel": "Modifiés ({Count})",
   "ModifiedModsOnlyTooltip": "Afficher uniquement vos mods dont les modifications ne sont pas encore publiées sur Steam ou GitHub",
   "NewFilterLabel": "Nouveaux ({Count})",
+  "NewPlaySubtitle": "Nouveaux ({Count})",
   "NewModsOnlyTooltip": "Afficher uniquement les nouveaux mods : ceux avec lesquels le jeu n'a jamais tourné, ou dont il n'a pas encore exécuté la version (les noms en vert citron)",
   "OwnFilterLabel": "Les miens ({Count})",
   "OwnModsOnlyTooltip": "Afficher uniquement vos propres mods",

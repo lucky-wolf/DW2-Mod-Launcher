@@ -81,6 +81,8 @@ namespace DW2ModLauncher.Core.Models
         public bool AutoSaveProfileOnExit { get; set; } = true;
         /// <summary>The version of each mod (by uid, else id) the game last ran with, to draw a mod updated since in lime green in the list. Null until first seeded (every mod's current version then counts as played).</summary>
         public Dictionary<string, string> PlayedVersions { get; set; }
+        /// <summary>The versions the running game was started with, kept until the game exits and only then moved into <see cref="PlayedVersions"/> (so a mod stays new for the whole session, and across a launcher restart while the game runs).</summary>
+        public Dictionary<string, string> PendingPlayedVersions { get; set; }
 
         /// <summary>Before launching, delete the game's SessionActive marker so it does not ask about a crashed last session (CrashMarker). Off by default.</summary>
         public bool ClearCrashIndication { get; set; }

@@ -1,5 +1,8 @@
 ## Unreleased
 
+## 1.1.17 (2026-12-16)
+- A mod can name an online guide in dw2modlauncher.json ("docsUrl"), and its right-click menu offers Open Guide
+
 ## 1.1.16 (2026-12-15)
 - The mod preview picture keeps its own proportions, with no black backdrop
 - Open Save Game Folder, Continue and bug reports find saves a save-managing mod moved

@@ -135,6 +135,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CopyBugSummaryCommand = new RelayCommand(CopyBugSummaryAsync);
             CreateBugReportCommand = new RelayCommand(CreateBugReportAsync);
             OpenSteamPageCommand = new RelayCommand(OpenSteamPage, () => SteamPageId(selectedRow) != null);
+            OpenGuideCommand = new RelayCommand(OpenGuide, () => selectedRow != null && selectedRow.Mod.DocsUrl != null);
             OpenDocsCommand = new RelayCommand(OpenDocsAsync, () => selectedRow != null && selectedRow.Mod.IncludedDocuments != null && selectedRow.Mod.IncludedDocuments.Count > 0);
             ModSettingsCommand = new RelayCommand(OpenModSettingsAsync, () => SelectedRows.Count <= 1 && HasModSettings(selectedRow));
             PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 ? SelectedRows.All(r => IsOwnLocal(r.Mod)) : (IsOwnLocal(selectedRow.Mod) && !selectedRow.Mod.NeverPublish)));
@@ -301,6 +302,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Raise(nameof(IsLaunching));
             Raise(nameof(IsGameRunning));
             Raise(nameof(IsGameIdle));
+            Raise(nameof(HasNewPlaySubtitle));
             Raise(nameof(PlayLabel));
             Raise(nameof(PlayTooltip));
             PlayCommand.RaiseCanExecuteChanged();
@@ -321,11 +323,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 {
                     bool starting = gameState != GameState.Running;
                     SetGameState(GameState.Running);
-                    if (starting) RecordPlayedVersions();
+                    if (starting) SnapshotPlayedVersions();
                 }
                 else if (gameState == GameState.Running)
                 {
                     SetGameState(GameState.Idle);
+                    CommitPlayedVersions();
                     RefreshAfterGame();
                 }
                 else if (gameState == GameState.Launching && DateTime.UtcNow - launchStartedUtc > LaunchTimeout)
@@ -333,6 +336,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     SetGameState(GameState.Idle);
                     SetStatus(T("GameLaunchTimedOut"));
                 }
+                else if (gameState == GameState.Idle) CommitPlayedVersions(); // the game ended while the launcher was closed
             }
             finally { watching = false; }
         }
@@ -391,6 +395,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public RelayCommand OpenSelectedFolderCommand { get; }
         public RelayCommand OpenSteamPageCommand { get; }
         public RelayCommand OpenDocsCommand { get; }
+        public RelayCommand OpenGuideCommand { get; }
         public RelayCommand CheckUpdatesCommand { get; }
         public RelayCommand ModSettingsCommand { get; }
         public RelayCommand PublishCommand { get; }
@@ -419,10 +424,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Raise(nameof(SelectedIsLocal));
                 Raise(nameof(SelectedIsOwn));
                 Raise(nameof(SelectedHasSteamPage));
+                Raise(nameof(SelectedHasGuide));
                 ShowDetails();
                 OpenSelectedFolderCommand.RaiseCanExecuteChanged();
                 OpenSteamPageCommand.RaiseCanExecuteChanged();
                 OpenDocsCommand.RaiseCanExecuteChanged();
+                OpenGuideCommand.RaiseCanExecuteChanged();
                 ModSettingsCommand.RaiseCanExecuteChanged();
                 PublishCommand.RaiseCanExecuteChanged();
                 EditPropertiesCommand.RaiseCanExecuteChanged();
@@ -512,6 +519,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public Bitmap Preview { get { return preview; } private set { Set(ref preview, value); } }
         public bool HasSelection { get { return selectedRow != null; } }
         /// <summary>Update checks only apply to Steam Workshop items, so the context menu offers them for those alone.</summary>
+        public bool SelectedHasGuide { get { return selectedRow?.Mod.DocsUrl != null; } }
         public bool SelectedHasSteamPage { get { return SteamPageId(selectedRow) != null; } }
         public bool SelectedIsWorkshop { get { return selectedRow != null && selectedRow.Mod.IsWorkshop; } }
         /// <summary>The authoring actions (properties, publish, translate, rename, delete) only apply to mods that are not Workshop downloads.</summary>
@@ -1139,15 +1147,26 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>Recomputes enabled / health / load-order for the existing rows without rebuilding the list (keeps scroll position).</summary>
         private static string PlayedKey(ModInfo mod) { return !string.IsNullOrEmpty(mod.Uid) ? mod.Uid : mod.Id; }
 
-        /// <summary>The game is running: every enabled mod's version is now the one it has run with.</summary>
-        private void RecordPlayedVersions()
+        /// <summary>The game is running: note the version of every enabled mod it started with. They count as played only when the game exits (<see cref="CommitPlayedVersions"/>).</summary>
+        private void SnapshotPlayedVersions()
         {
-            settings.PlayedVersions ??= new Dictionary<string, string>();
+            Dictionary<string, string> pending = new Dictionary<string, string>();
             foreach (ModRowViewModel row in Mods)
             {
                 string key = PlayedKey(row.Mod);
-                if (row.Enabled && !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version)) settings.PlayedVersions[key] = row.Mod.Version;
+                if (row.Enabled && !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version)) pending[key] = row.Mod.Version;
             }
+            settings.PendingPlayedVersions = pending;
+            SaveSettings();
+        }
+
+        /// <summary>The game has exited: the versions it started with are now the ones it has run with, so those mods stop being new.</summary>
+        private void CommitPlayedVersions()
+        {
+            if (settings.PendingPlayedVersions == null || settings.PendingPlayedVersions.Count == 0) return;
+            settings.PlayedVersions ??= new Dictionary<string, string>();
+            foreach (KeyValuePair<string, string> played in settings.PendingPlayedVersions) settings.PlayedVersions[played.Key] = played.Value;
+            settings.PendingPlayedVersions = null;
             SaveSettings();
             MarkUpdatedRows();
         }
@@ -1264,6 +1283,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.LocalModsOnly == value) return;
                 settings.LocalModsOnly = value;
+                if (value) ClearOtherFilters(nameof(LocalModsOnly));
                 SaveSettings();
                 Raise();
                 ApplyFilter();
@@ -1279,6 +1299,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.ModifiedModsOnly == value) return;
                 settings.ModifiedModsOnly = value;
+                if (value) ClearOtherFilters(nameof(ModifiedModsOnly));
                 SaveSettings();
                 Raise();
                 ApplyFilter();
@@ -1294,6 +1315,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.NewModsOnly == value) return;
                 settings.NewModsOnly = value;
+                if (value) ClearOtherFilters(nameof(NewModsOnly));
                 SaveSettings();
                 Raise();
                 ApplyFilter();
@@ -1309,11 +1331,21 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.OwnModsOnly == value) return;
                 settings.OwnModsOnly = value;
+                if (value) ClearOtherFilters(nameof(OwnModsOnly));
                 SaveSettings();
                 Raise();
                 ApplyFilter();
                 Raise(nameof(IsFiltering));
             }
+        }
+
+        /// <summary>The four filter boxes act as radio buttons: ticking one clears the others (ticking it again shows every mod).</summary>
+        private void ClearOtherFilters(string keep)
+        {
+            if (keep != nameof(LocalModsOnly) && settings.LocalModsOnly) { settings.LocalModsOnly = false; Raise(nameof(LocalModsOnly)); }
+            if (keep != nameof(ModifiedModsOnly) && settings.ModifiedModsOnly) { settings.ModifiedModsOnly = false; Raise(nameof(ModifiedModsOnly)); }
+            if (keep != nameof(NewModsOnly) && settings.NewModsOnly) { settings.NewModsOnly = false; Raise(nameof(NewModsOnly)); }
+            if (keep != nameof(OwnModsOnly) && settings.OwnModsOnly) { settings.OwnModsOnly = false; Raise(nameof(OwnModsOnly)); }
         }
 
         /// <summary>Whether any filter hides rows; dragging is off then, since a drop position among hidden rows would be ambiguous.</summary>
@@ -1340,7 +1372,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Raise(nameof(ModifiedFilterLabel));
             Raise(nameof(NewFilterLabel));
             Raise(nameof(OwnFilterLabel));
+            Raise(nameof(NewPlaySubtitle));
+            Raise(nameof(HasNewPlaySubtitle));
         }
+
+        /// <summary>The small lime line under the Play label: how many mods are new (the same count as the New filter).</summary>
+        public string NewPlaySubtitle { get { return T("NewPlaySubtitle", ("Count", Mods.Count(r => r.IsNew))); } }
+        public bool HasNewPlaySubtitle { get { return IsGameIdle && Mods.Any(r => r.IsNew); } }
 
         public string LocalFilterLabel { get { return T("LocalFilterLabel", ("Count", Mods.Count(r => !r.Mod.IsWorkshop))); } }
         public string ModifiedFilterLabel { get { return T("ModifiedFilterLabel", ("Count", Mods.Count(r => r.IsModified))); } }
@@ -1733,6 +1771,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 mod.PreviewImage = fresh.PreviewImage;
                 mod.IncludedTools = fresh.IncludedTools;
                 mod.IncludedDocuments = fresh.IncludedDocuments;
+                mod.DocsUrl = fresh.DocsUrl;
             }
             catch (Exception ex) { Logger.LogException("Reload mod files for details", ex); }
         }
@@ -1872,6 +1911,19 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 Logger.LogException("Create bug report", ex);
                 await Dialogs.ShowMessageAsync(T("BugReportFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        /// <summary>Opens the mod's online guide (dw2modlauncher.json "docsUrl") in the default browser.</summary>
+        private void OpenGuide()
+        {
+            string url = selectedRow?.Mod.DocsUrl;
+            if (url == null) return;
+            try { PlatformShell.Create().OpenUrl(url); }
+            catch (Exception ex)
+            {
+                Logger.LogException("Open mod guide", ex);
+                var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher");
             }
         }
 
