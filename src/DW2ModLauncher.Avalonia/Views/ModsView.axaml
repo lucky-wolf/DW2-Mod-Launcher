@@ -104,6 +104,7 @@
               <MenuItem Header="{Binding L[NewIdentity]}" Command="{Binding NewIdentityCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[NewIdentityTooltip]}" />
               <Separator IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[PublishMenu]}" Command="{Binding PublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[RepublishMenu]}" Command="{Binding RepublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[MarkUpToDate]}" Command="{Binding MarkUpToDateCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[MarkUpToDateTooltip]}" />
             </ContextMenu>
           </ListBox.ContextMenu>

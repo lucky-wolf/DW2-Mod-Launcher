@@ -1,5 +1,8 @@
 ## Unreleased
 
+## 1.1.19 (2026-12-17)
+- Right-click Republish, on one Mod or several, overwrites what is published, as the version already published, after one confirmation
+
 ## 1.1.18 (2026-12-17)
 - Right-click a link in a description to copy its address
 - Creating a localization Mod asks what to translate: the selected Mod or Mods (when any are selected), Choose Mods, or the Base game; Mods are collected without the base game. The Create Mod button works with any selection
