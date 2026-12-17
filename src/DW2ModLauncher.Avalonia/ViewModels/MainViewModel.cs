@@ -140,6 +140,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             OpenDocsCommand = new RelayCommand(OpenDocsAsync, () => selectedRow != null && selectedRow.Mod.IncludedDocuments != null && selectedRow.Mod.IncludedDocuments.Count > 0);
             ModSettingsCommand = new RelayCommand(OpenModSettingsAsync, () => SelectedRows.Count <= 1 && HasModSettings(selectedRow));
             PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 ? SelectedRows.All(r => IsOwnLocal(r.Mod)) : (IsOwnLocal(selectedRow.Mod) && !selectedRow.Mod.NeverPublish)));
+            RepublishCommand = new RelayCommand(RepublishAsync, () => selectedRow != null && !publishRunning && SelectedRows.All(r => IsOwnLocal(r.Mod) && !r.Mod.NeverPublish && PublishedAnywhere(r.Mod)));
             EditPropertiesCommand = new RelayCommand(() => EditPropertiesAsync(selectedRow.Mod), () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
             MarkUpToDateCommand = new RelayCommand(MarkUpToDateAsync, () => selectedRow != null && SelectedRows.Any(r => MarkChannels(r.Mod) != PublishChannels.None));
             CheckLauncherUpdateCommand = new RelayCommand(() => CheckForLauncherUpdateAsync(true));
@@ -401,6 +402,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public RelayCommand CheckUpdatesCommand { get; }
         public RelayCommand ModSettingsCommand { get; }
         public RelayCommand PublishCommand { get; }
+        public RelayCommand RepublishCommand { get; }
+
+        /// <summary>Whether something of this mod is out there to replace: a Steam item, or a recorded GitHub release.</summary>
+        private static bool PublishedAnywhere(ModInfo mod)
+        {
+            return !string.IsNullOrWhiteSpace(mod.WorkshopId) || mod.GitHubStatus == PublishStatus.Current || mod.GitHubStatus == PublishStatus.Changed;
+        }
         public RelayCommand EditPropertiesCommand { get; }
         public RelayCommand CreateModCommand { get; }
         public RelayCommand DeleteModCommand { get; }
@@ -434,7 +442,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 OpenDocsCommand.RaiseCanExecuteChanged();
                 OpenGuideCommand.RaiseCanExecuteChanged();
                 ModSettingsCommand.RaiseCanExecuteChanged();
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
                 EditPropertiesCommand.RaiseCanExecuteChanged();
                 DeleteModCommand.RaiseCanExecuteChanged();
                 UnsubscribeCommand.RaiseCanExecuteChanged();
@@ -2879,6 +2887,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
+        /// <summary>Republish: one pick or several, always run as a batch (the grid, the one up-front confirmation, then each mod as the version it already was).</summary>
+        private async Task RepublishAsync()
+        {
+            if (selectedRow == null || publishRunning || batchRunning) return;
+            await PublishBatchAsync(true);
+        }
+
         private async Task PublishAsync()
         {
             if (selectedRow == null || publishRunning || batchRunning) return;
@@ -2915,6 +2930,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             public PublishDialogViewModel Editor;
             public bool IsUpdate;
             public string BumpKey;
+            /// <summary>Set for a Republish: the version that already went out, which the upload is made as (never the version being worked on).</summary>
+            public string RepublishVersion;
+            public bool IsRepublish { get { return RepublishVersion != null; } }
         }
 
         /// <summary>What a publish came to; <see cref="Text"/> is what the author should read (null when there is nothing to say).</summary>
@@ -2991,6 +3009,48 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
 
         /// <summary>
+        /// Builds a Republish: the same plan as a Publish, but sent as the version that already went out, to the targets that already hold it. Never the
+        /// version being worked on (mod.json may already say 1.2.0 while 1.1.0 is what is out: the upload is made as 1.1.0, then mod.json goes back to 1.2.0).
+        /// </summary>
+        private async Task<(PublishPlan Plan, string Problem)> PrepareRepublishAsync(ModInfo mod)
+        {
+            (PublishPlan plan, string problem) = await PreparePublishAsync(mod, false);
+            if (plan == null) return (null, problem);
+            ModInfo m = plan.Mod;
+            PublishDialogViewModel editor = plan.Editor;
+            string steamVersion = null, gitHubVersion = null;
+            bool steam = false, gitHub = false;
+            try
+            {
+                string id = ModDetails.WorkshopId(m);
+                PublishedManifest steamRecord = plan.IsUpdate && SteamEnabled && id != null ? PublishedState.Load(id) : null;
+                if (steamRecord != null) { steam = true; steamVersion = string.IsNullOrWhiteSpace(steamRecord.Version) ? editor.OriginalVersion : steamRecord.Version; }
+                PublishedManifest gitHubRecord = editor.ToGitHub && !string.IsNullOrWhiteSpace(m.Uid) ? PublishedState.LoadGitHub(m.Uid) : null;
+                if (gitHubRecord != null) { gitHub = true; gitHubVersion = string.IsNullOrWhiteSpace(gitHubRecord.Version) ? editor.OriginalVersion : gitHubRecord.Version; }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Read the recorded version for a republish", ex);
+                return (null, T("RepublishRecordUnreadable", ("Problem", ex.Message)));
+            }
+            if (!steam && !gitHub) return (null, T("RepublishNothingPublished"));
+            if (steam && gitHub && !string.Equals(steamVersion.Trim(), gitHubVersion.Trim(), StringComparison.OrdinalIgnoreCase))
+                return (null, T("RepublishVersionsDiffer", ("Steam", steamVersion.Trim()), ("GitHub", gitHubVersion.Trim())));
+            string version = (steam ? steamVersion : gitHubVersion).Trim();
+            // A target that never held this mod is left out; unticking GitHub empties the repository box, so it is put back.
+            string repo = editor.ReleaseRepo;
+            editor.ToSteam = steam;
+            if (editor.ToGitHub != gitHub)
+            {
+                editor.ToGitHub = gitHub;
+                editor.ReleaseRepo = repo;
+            }
+            editor.Version = version;
+            plan.RepublishVersion = version;
+            return (plan, null);
+        }
+
+        /// <summary>
         /// The publish after the dialog was accepted. In a <paramref name="batch"/> the dialog never showed, so its choices are committed here and
         /// nothing is asked or announced: what a single publish says in dialogs goes into the outcome instead (the batch scan has cleared every question first).
         /// </summary>
@@ -2998,6 +3058,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private async Task<PublishOutcome> RunPublishAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null, IStepsHandle batchSteps = null)
         {
             PublishOutcome outcome = await RunPublishCoreAsync(plan, batch, batchCancel, batchSteps);
+            if (outcome != null && outcome.Published && plan.IsRepublish)
+            {
+                // The upload went out as the old version; the folder goes back to the version being worked on, which is still unpublished.
+                // Only if the file still holds what the republish wrote, so a version edited by hand meanwhile stays.
+                RollBackVersion(plan.Mod, plan.Editor.OriginalVersion, plan.RepublishVersion);
+            }
             if (outcome != null && outcome.Published)
             {
                 string key = PlayedKey(plan.Mod);
@@ -3047,13 +3113,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // Not going to Steam for this publish: no Steam checks or upload, just the identity stamp, the release and the changelog stamp.
             if (!editor.ToSteam)
             {
-                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch, batchSteps);
+                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch, batchSteps, plan.IsRepublish);
             }
 
             // Publishing a version that already went out, without raising it, replaces that version's content for everyone who has it: make sure that is meant.
             // With a GitHub release to follow, this one question covers it too: the release step is then told it may replace the old release unasked.
             bool replaceApproved = false;
-            if (isUpdate && VersionAlreadyPublished(mod, metadata.Version))
+            // A Republish was confirmed for every mod before anything went out, so it is not asked again here.
+            if (plan.IsRepublish) replaceApproved = editor.ToGitHub;
+            else if (isUpdate && VersionAlreadyPublished(mod, metadata.Version))
             {
                 int overwrite = await Dialogs.ChooseAsync(T(editor.ToGitHub ? "PublishOverwriteBothWarning" : "PublishOverwriteWarning", ("Mod", mod.DisplayName ?? mod.Id ?? ""), ("Version", metadata.Version)), T("PublishOverwriteTitle"),
                     new[] { T("PublishOverwriteYes", ("Version", metadata.Version)), T("Cancel") });
@@ -3162,7 +3230,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return await StopWithMessageAsync(batch, signProblem);
             }
             publishRunning = true;
-            PublishCommand.RaiseCanExecuteChanged();
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             SetStatus(T("PublishRunning"));
             SteamLinkPlan linkPlan = SteamLinks.Plan(mod, AllMods.ToList(), settings.LinkOptionalModsOnSteam);
             ModPublishRequest request = new ModPublishRequest
@@ -3182,7 +3250,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CancellationTokenSource cancel = batchCancel ?? new CancellationTokenSource();
             request.Cancel = cancel.Token;
             // The new version inherits what was already reviewed for the old one (acknowledged overlaps, "Compatible with" pins), before anything goes out.
-            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), versionBefore, metadata.Version);
+            // A Republish goes to the version it already was, so nothing is carried to a new one.
+            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), plan.IsRepublish ? metadata.Version : versionBefore, metadata.Version);
             if (carryOver.SettingsChanged) SaveSettings();
             // With a GitHub release to follow, one box lists both steps (hourglass, spinner, then a check) and stays open across them.
             IStepsHandle steps = null;
@@ -3223,7 +3292,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 carryOver.PruneOld();
                 // The published notes are now history: the Unreleased heading takes this version (changelog.txt).
                 string stampProblem = null;
-                try { ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
+                // A Republish leaves the changelog alone: its Unreleased notes belong to the version still being worked on, not to the one sent again.
+                try { if (!plan.IsRepublish) ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
                 catch (Exception ex)
                 {
                     Logger.LogException("Stamp changelog of " + mod.DisplayName, ex);
@@ -3300,7 +3370,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 steps?.Dispose();
                 publishRunning = false;
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
                 ForgetVisibility(mod);
             }
         }
@@ -3344,7 +3414,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             selectedRows = rows.Where(r => r != null).OrderBy(r => VisibleMods.IndexOf(r)).ToList();
             // With several picks the one-mod actions step aside and the group ones (publish, mark up to date, delete) take over.
-            PublishCommand.RaiseCanExecuteChanged();
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             EditPropertiesCommand.RaiseCanExecuteChanged();
             DeleteModCommand.RaiseCanExecuteChanged();
             UnsubscribeCommand.RaiseCanExecuteChanged();
@@ -3373,12 +3443,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// (what the dialog would warn or ask about, plus the mod list's own warnings and errors); one problem anywhere and nothing is published, the
         /// problems are listed, and the author deals with them first. A failure while publishing stops the run, since the next mod would most likely fail the same way.
         /// </summary>
-        private async Task PublishBatchAsync()
+        private async Task PublishBatchAsync(bool republish = false)
         {
             if (batchRunning || publishRunning) return;
             batchRunning = true;
             publishRunning = true;
-            PublishCommand.RaiseCanExecuteChanged();
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             List<PublishPlan> plans = new List<PublishPlan>();
             // One grid lists the mods for the whole run: a Check column ticks down every row first, then each row's Steam and GitHub marks follow in turn, with the version being sent. Its Cancel stops the run.
             CancellationTokenSource cancel = new CancellationTokenSource();
@@ -3388,6 +3458,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 List<ModRowViewModel> rows = SelectedRows.ToList();
                 SetStatus(T("BatchPublishScanning", ("Count", rows.Count)));
                 string NameOf(ModInfo m) { return m.DisplayName ?? m.Id ?? m.Folder; }
+                // A Republish overwrites what is out there: one yes, naming every mod, asked before anything is read or checked.
+                if (republish && await Dialogs.ChooseAsync(T("RepublishWarning", ("List", string.Join("\n", rows.Select(r => NameOf(r.Mod))))), T("RepublishTitle"), new[] { T("RepublishYes"), T("Cancel") }) != 0)
+                {
+                    SetStatus(T("BatchPublishCancelledStatus"));
+                    return;
+                }
                 progress = Dialogs.ShowBatchGrid(rows.Select(r => NameOf(r.Mod)).ToList(), new[] { L["ModName"], T("BatchColCheck"), T("BatchColSteam"), L["MarkUpToDateTargetGitHub"], L["Version"] }, T("BatchPublishTitle"), T("Cancel"), TimeSpan.FromSeconds(1), cancel);
                 await LetUiPaintAsync();
                 if (rows.Any(r => !r.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(r.Mod.WorkshopId))) await RefreshSteamStatusAsync();
@@ -3408,9 +3484,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                         problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", T("PublishNotLocalMod"))));
                     else
                     {
-                        (PublishPlan plan, string problem) = await PreparePublishAsync(mod, false);
+                        (PublishPlan plan, string problem) = republish ? await PrepareRepublishAsync(mod) : await PreparePublishAsync(mod, false);
                         if (plan == null) problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", problem)));
-                        else if (plan.Editor.NothingToPublish)
+                        else if (!republish && plan.Editor.NothingToPublish)
                         {
                             skipped.Add(name);
                             progress.Set(r, BatchColumn.Steam, StepState.NotApplicable);
@@ -3510,7 +3586,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 foreach (PublishPlan plan in plans) ForgetVisibility(plan.Mod);
                 batchRunning = false;
                 publishRunning = false;
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             }
         }
 
@@ -3561,7 +3637,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
             if (editor.ToSteam)
             {
-                if (plan.IsUpdate && VersionAlreadyPublished(mod, next)) problems.Add(T("BatchProblemVersionPublished", ("Version", next)));
+                if (plan.IsUpdate && !plan.IsRepublish && VersionAlreadyPublished(mod, next)) problems.Add(T("BatchProblemVersionPublished", ("Version", next)));
                 if (!string.IsNullOrWhiteSpace(metadata.PreviewImage))
                 {
                     FileInfo preview = new FileInfo(Path.Combine(contentFolder, metadata.PreviewImage));
@@ -3610,7 +3686,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// A publish that does not go to Steam (the Publish dialog's Steam box is off): stamp the author and identity, make the GitHub release,
         /// then stamp the changelog. Anything that stops the release puts the version back, as a failed Steam upload does.
         /// </summary>
-        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch, IStepsHandle batchSteps = null)
+        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch, IStepsHandle batchSteps = null, bool republish = false)
         {
             string contentFolder = mod.ContentRoot ?? mod.Folder;
             try
@@ -3625,12 +3701,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return await StopWithMessageAsync(batch, T("AuthorStampFailed", ("Problem", ex.Message)));
             }
             publishRunning = true;
-            PublishCommand.RaiseCanExecuteChanged();
-            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), versionBefore, metadata.Version);
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
+            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), republish ? metadata.Version : versionBefore, metadata.Version);
             if (carryOver.SettingsChanged) SaveSettings();
             try
             {
-                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null);
+                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null, republish);
                 // A failure is offered again on the spot; only a declined or abandoned release puts the version back.
                 bool failureShown = false;
                 while (!batch && report.Failed)
@@ -3638,7 +3714,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     failureShown = true;
                     if (await Dialogs.ChooseAsync(report.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) != 0) break;
                     failureShown = false;
-                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null);
+                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null, republish);
                 }
                 if (!report.Released)
                 {
@@ -3650,7 +3726,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 carryOver.PruneOld();
                 string text = report.Text;
                 bool attention = report.NeedsAttention;
-                try { ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
+                try { if (!republish) ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
                 catch (Exception ex)
                 {
                     Logger.LogException("Stamp changelog of " + mod.DisplayName, ex);
@@ -3671,7 +3747,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             finally
             {
                 publishRunning = false;
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             }
         }
 
