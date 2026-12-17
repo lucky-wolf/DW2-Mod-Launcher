@@ -123,6 +123,11 @@ namespace DW2ModLauncher.Avalonia.Services
             return new InputDialog(title, label, initial, okText, cancelText, hint, choices, isInvalid, secret).ShowDialog<string>(owner());
         }
 
+        public Task<string[]> PromptTranslationModAsync(string title, string languageLabel, IList<string> languages, string nameLabel, Func<string, bool> languageInvalid, Func<string, string> languageHint, Func<string, string> nameHint)
+        {
+            return new TranslationModDialog(title, languageLabel, languages, nameLabel, OkText, CancelText, languageInvalid, languageHint, nameHint).ShowDialog<string[]>(owner());
+        }
+
         public Task<string[]> PromptRenameAsync(string title, string intro, string titleLabel, string folderLabel, string initialTitle, string initialFolder, Func<string, string> folderFor, Func<string, string> hint, Func<string, bool> folderInvalid)
         {
             return new RenameDialog(title, intro, titleLabel, folderLabel, initialTitle, initialFolder, OkText, CancelText, folderFor, hint, folderInvalid).ShowDialog<string[]>(owner());

@@ -57,7 +57,7 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
-        public void CollectModDataFiles_Returns_Only_That_Mods_Top_Level_Xml()
+        public void CollectDataFiles_WithoutTheBase_Returns_Only_The_Mods_Top_Level_Xml()
         {
             string root = TempDir();
             try
@@ -67,11 +67,10 @@ namespace DW2ModLauncher.Tests
                 Write(Path.Combine(root, "mod.json"), "{}");
                 Write(Path.Combine(root, "patches", "Race.xml"), "<x/>");
 
-                List<string> files = LocalizationModBuilder.CollectModDataFiles(new ModInfo { Id = "m", Folder = root, ContentRoot = root });
+                List<string> files = LocalizationModBuilder.CollectDataFiles(null, new[] { new ModInfo { Id = "m", Folder = root, ContentRoot = root } }, includeBase: false);
 
                 Assert.Equal(new[] { Path.Combine(root, "Races_A.xml"), Path.Combine(root, "Races_B.xml") }, files);
-                Assert.Empty(LocalizationModBuilder.CollectModDataFiles(new ModInfo { Id = "gone", Folder = Path.Combine(root, "missing") }));
-                Assert.Empty(LocalizationModBuilder.CollectModDataFiles(null));
+                Assert.Empty(LocalizationModBuilder.CollectDataFiles(null, new[] { new ModInfo { Id = "gone", Folder = Path.Combine(root, "missing") } }, includeBase: false));
             }
             finally { Directory.Delete(root, true); }
         }

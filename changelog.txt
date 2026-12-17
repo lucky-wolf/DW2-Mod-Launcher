@@ -1,5 +1,14 @@
 ## Unreleased
 
+## 1.1.18 (2026-12-17)
+- Right-click a link in a description to copy its address
+- Creating a localization Mod asks what to translate: the selected Mod or Mods (when any are selected), Choose Mods, or the Base game; Mods are collected without the base game. The Create Mod button works with any selection
+- Right-click a Mod, Make translation Mod creates a new translation Mod of that Mod at once, with no questions about what to translate
+- A new translation Mod asks its language and its name together in one dialog, from Create Mod and from the right-click menu alike
+- Right-click a Mod, Add to existing translation adds that Mod's text to one of your translation Mods, leaving what it already has; both items work on any Mod
+- The launcher links its own illustrated player guide, offered as Open Guide in its right-click menu
+- A mod's description in the details pane is shown formatted the way Steam shows it: headings, bold, italic, lists, quotes, code and clickable links
+
 ## 1.1.17 (2026-12-16)
 - A mod can name an online guide in dw2modlauncher.json ("docsUrl"), and its right-click menu offers Open Guide
 

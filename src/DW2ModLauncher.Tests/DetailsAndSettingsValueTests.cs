@@ -149,15 +149,16 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
-        public void BuildText_ReflectsEnabledState_AndStripsBbCode()
+        public void BuildText_LeavesTheDescriptionToItsOwnView_AndShowsNoStateOrSource()
         {
             ModInfo mod = new ModInfo { Description = "Hello [b]bold[/b] world", SourceName = "Src", Folder = "/f", ConflictFiles = new List<string>() };
 
             string on = ModDetails.BuildText(mod, true, T);
             string off = ModDetails.BuildText(mod, false, T);
 
-            Assert.Contains("Hello bold world", on);
-            Assert.Contains("Hello bold world", off);
+            Assert.Equal("Hello [b]bold[/b] world", ModDetails.Description(mod));
+            Assert.DoesNotContain("Hello", on);
+            Assert.DoesNotContain("Hello", off);
             // Source and state are shown elsewhere (above the text, and in the list), not repeated in it.
             Assert.DoesNotContain("<Source>", on);
             Assert.DoesNotContain("<State>", on);
@@ -176,21 +177,21 @@ namespace DW2ModLauncher.Tests
             File.WriteAllText(Path.Combine(modDir, "description.bbcode"), "  the long text" + Environment.NewLine + "over lines  ");
 
             // description.bbcode in the mod root is used by convention (no mod.json key needed).
-            string text = ModDetails.BuildText(ModScanner.ReadModInfo(modDir, modJson, false, T), true, T);
+            string text = ModDetails.Description(ModScanner.ReadModInfo(modDir, modJson, false, T));
             Assert.Contains("the long text", text);
             Assert.DoesNotContain("short", text);
 
             // A mod that names its own description file keeps using it.
             File.Move(Path.Combine(modDir, "description.bbcode"), Path.Combine(modDir, "legacy.txt"));
             File.WriteAllText(modJson, "{\"displayName\":\"M\",\"shortDescription\":\"short\",\"descriptionFile\":\"legacy.txt\"}");
-            Assert.Contains("the long text", ModDetails.BuildText(ModScanner.ReadModInfo(modDir, modJson, false, T), true, T));
+            Assert.Contains("the long text", ModDetails.Description(ModScanner.ReadModInfo(modDir, modJson, false, T)));
 
             // Missing, blank, or outside-the-folder files fall back to the short description.
             File.WriteAllText(modJson, "{\"shortDescription\":\"short\",\"descriptionFile\":\"nope.txt\"}");
-            Assert.Contains("short", ModDetails.BuildText(ModScanner.ReadModInfo(modDir, modJson, false, T), true, T));
+            Assert.Contains("short", ModDetails.Description(ModScanner.ReadModInfo(modDir, modJson, false, T)));
             File.WriteAllText(modJson, "{\"shortDescription\":\"short\",\"descriptionFile\":\"../outside.txt\"}");
             File.WriteAllText(Path.Combine(dir, "outside.txt"), "secret");
-            Assert.DoesNotContain("secret", ModDetails.BuildText(ModScanner.ReadModInfo(modDir, modJson, false, T), true, T));
+            Assert.DoesNotContain("secret", ModDetails.Description(ModScanner.ReadModInfo(modDir, modJson, false, T)));
         }
 
         // ---- mod settings values

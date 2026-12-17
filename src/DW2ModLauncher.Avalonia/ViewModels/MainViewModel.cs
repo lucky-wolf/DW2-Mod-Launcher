@@ -49,6 +49,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool populating;
         private string detailTitle = "";
         private string detailText = "";
+        private string detailDescription = "";
         private string detailVersion = "";
         private string detailSource = "";
         private string detailWorkshopId = "";
@@ -143,11 +144,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             MarkUpToDateCommand = new RelayCommand(MarkUpToDateAsync, () => selectedRow != null && SelectedRows.Any(r => MarkChannels(r.Mod) != PublishChannels.None));
             CheckLauncherUpdateCommand = new RelayCommand(() => CheckForLauncherUpdateAsync(true));
             CheckUpdatesCommand = new RelayCommand(() => BeginWorkshopUpdateCheck(true), () => !updateCheckRunning && workshopMods.Count > 0);
-            CreateModCommand = new RelayCommand(CreateModAsync, () => SelectedRows.Count <= 1);
+            CreateModCommand = new RelayCommand(() => CreateModAsync());
             DeleteModCommand = new RelayCommand(DeleteModAsync, () => selectedRow != null && SelectedRows.Any(r => LocalModManager.CanDelete(r.Mod, settings.ManagedModsRoot)));
             ForceUpdateCommand = new RelayCommand(ForceWorkshopUpdateAsync, () => selectedRow != null && SelectedRows.Count <= 1 && SteamEnabled && selectedRow.Mod.IsWorkshop && SteamPageId(selectedRow) != null && !IsGameRunning && !steamRefreshRunning && !unsubscribeRunning);
             UnsubscribeCommand = new RelayCommand(UnsubscribeAsync, () => selectedRow != null && SelectedRows.Count <= 1 && SteamEnabled && selectedRow.Mod.IsWorkshop && SteamPageId(selectedRow) != null && !IsGameRunning && !unsubscribeRunning);
-            AddTranslationCommand = new RelayCommand(AddTranslationAsync, () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
+            AddTranslationCommand = new RelayCommand(() => CreateModAsync(selectedRow.Mod), () => CanTranslate());
+            AddToTranslationCommand = new RelayCommand(AddToTranslationAsync, () => CanTranslate());
             RenameModCommand = new RelayCommand(RenameModAsync, () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
             NewIdentityCommand = new RelayCommand(NewIdentityAsync, () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
 
@@ -408,6 +410,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool steamRefreshRunning;
         private bool unsubscribeRunning;
         public RelayCommand AddTranslationCommand { get; }
+        public RelayCommand AddToTranslationCommand { get; }
         public RelayCommand RenameModCommand { get; }
         public RelayCommand NewIdentityCommand { get; }
         public RelayCommand MarkUpToDateCommand { get; }
@@ -437,6 +440,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 UnsubscribeCommand.RaiseCanExecuteChanged();
                 ForceUpdateCommand.RaiseCanExecuteChanged();
                 AddTranslationCommand.RaiseCanExecuteChanged();
+                AddToTranslationCommand.RaiseCanExecuteChanged();
                 RenameModCommand.RaiseCanExecuteChanged();
                 NewIdentityCommand.RaiseCanExecuteChanged();
             }
@@ -460,6 +464,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
 
         public string DetailTitle { get { return detailTitle; } private set { Set(ref detailTitle, value); } }
+        /// <summary>The mod's description as written (BBCode), drawn by the BBCode view above <see cref="DetailText"/>.</summary>
+        public string DetailDescription { get { return detailDescription; } private set { Set(ref detailDescription, value); } }
         public string DetailText { get { return detailText; } private set { Set(ref detailText, value); } }
         public string DetailVersion { get { return detailVersion; } private set { if (Set(ref detailVersion, value)) Raise(nameof(HasVersion)); } }
         public bool HasVersion { get { return !string.IsNullOrEmpty(detailVersion); } }
@@ -1567,6 +1573,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 DetailTitle = "";
                 DetailText = "";
+                DetailDescription = "";
                 DetailVersion = "";
                 DetailSource = "";
                 DetailWorkshopId = "";
@@ -1594,6 +1601,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             int severity = selected ? ModHealth.Severity(mod, true) : ModHealth.HookSeverityIfEnabled(mod);
             DetailTitle = mod.DisplayName ?? "";
             DetailVersion = string.IsNullOrWhiteSpace(mod.Version) ? "" : T("VersionLine", ("Version", mod.Version));
+            DetailDescription = ModDetails.Description(mod);
             DetailText = ModDetails.BuildText(mod, selected, key => T(key));
             DetailSource = T("SourceLine", ("Source", ModDetails.SourceText(mod, settings.ManagedModsRoot)));
             DetailWorkshopId = SteamEnabled ? T("WorkshopIdLine", ("Id", ModDetails.WorkshopId(mod) ?? "—")) : "";
@@ -1914,6 +1922,17 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
+        /// <summary>Opens a link clicked in the description.</summary>
+        public void OpenDescriptionLink(string url)
+        {
+            try { PlatformShell.Create().OpenUrl(url); }
+            catch (Exception ex)
+            {
+                Logger.LogException("Open description link " + url, ex);
+                var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher");
+            }
+        }
+
         /// <summary>Opens the mod's online guide (dw2modlauncher.json "docsUrl") in the default browser.</summary>
         private void OpenGuide()
         {
@@ -2059,7 +2078,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return code.Length >= 2 && code.Length <= 3 && code.All(c => c >= 'a' && c <= 'z');
         }
 
-        /// <summary>What a translation collects text from: the base game (when IncludeBase) and/or Mods.</summary>
+        /// <summary>What a translation collects text from: the base game (when IncludeBase), or the chosen Mods.</summary>
         private sealed class TranslationSource
         {
             public bool IncludeBase;
@@ -2086,138 +2105,173 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return candidates;
         }
 
-        /// <summary>Asks what to translate (base game only, one Mod, base plus chosen Mods, base plus every enabled Mod). Null if cancelled or nothing can be collected.</summary>
+        /// <summary>
+        /// Asks what to translate, in the order of the buttons: the base game, the selected Mod or Mods (only when something is selected), or Mods the player chooses from the list.
+        /// Only the Mods named are collected, never the base game with them. Null if cancelled or nothing can be collected.
+        /// </summary>
         private async Task<TranslationSource> ChooseTranslationSourceAsync()
         {
-            int scope = await Dialogs.ChooseAsync(T("LocalizationScopePrompt"), T("CreateModKindLocalization"),
-                new[] { T("LocalizationScopeBaseOnly"), T("LocalizationScopeMod"), T("LocalizationScopeBaseAndChosen"), T("LocalizationScopeBaseGame"), T("Cancel") },
-                new[] { T("LocalizationScopeBaseOnlyTip"), T("LocalizationScopeModTip"), T("LocalizationScopeBaseAndChosenTip"), T("LocalizationScopeBaseGameTip"), null });
-            if (scope < 0 || scope > 3) return null;
-            TranslationSource source = new TranslationSource { IncludeBase = scope != 1 };
-            if (source.IncludeBase && !Directory.Exists(Path.Combine(settings.GameRoot ?? "", "data")))
+            List<ModInfo> selection = SelectedRows.Select(r => r.Mod).Where(m => !string.IsNullOrWhiteSpace(m.ContentRoot ?? m.Folder)).ToList();
+            List<string> names = new List<string>(), tips = new List<string>();
+            List<string> kinds = new List<string>();
+            names.Add(T("LocalizationScopeBaseOnly")); tips.Add(T("LocalizationScopeBaseOnlyTip")); kinds.Add("base");
+            if (selection.Count > 0)
             {
-                await Dialogs.ShowMessageAsync(T("LocalizationNoGameData"), "DW2 Mod Launcher");
-                return null;
+                bool one = selection.Count == 1;
+                names.Add(T(one ? "LocalizationScopeThisMod" : "LocalizationScopeSelectedMods"));
+                tips.Add(T(one ? "LocalizationScopeThisModTip" : "LocalizationScopeSelectedModsTip"));
+                kinds.Add("selected");
             }
-            if (scope == 0) source.Label = T("LocalizationLabelBase");
-            if (scope == 3)
+            names.Add(T("LocalizationScopeChosen")); tips.Add(T("LocalizationScopeChosenTip")); kinds.Add("chosen");
+            names.Add(T("Cancel")); tips.Add(null);
+            int scope = await Dialogs.ChooseAsync(T("LocalizationScopePrompt"), T("CreateModKindLocalization"), names.ToArray(), tips.ToArray());
+            if (scope < 0 || scope >= kinds.Count) return null;
+            string kind = kinds[scope];
+            TranslationSource source = new TranslationSource { IncludeBase = kind == "base" };
+            if (kind == "selected")
             {
-                source.Mods = OrderedEnabledMods();
-                source.Label = T("LocalizationLabelBaseAndEnabled");
+                // text is merged in load order (a later Mod's line replaces an earlier one's)
+                source.Mods = Mods.Select(r => r.Mod).Where(selection.Contains).ToList();
+                source.Label = source.Mods.Count == 1 ? ModLabel(source.Mods[0]) : T("LocalizationLabelChosen", ("Count", source.Mods.Count));
+                return source;
             }
-            if (scope == 1 || scope == 2)
+            if (source.IncludeBase)
             {
-                List<ModInfo> candidates = TranslatableMods(out List<string> labels);
-                if (labels.Count == 0)
+                if (!Directory.Exists(Path.Combine(settings.GameRoot ?? "", "data")))
                 {
-                    await Dialogs.ShowMessageAsync(T("LocalizationNoMods"), "DW2 Mod Launcher");
+                    await Dialogs.ShowMessageAsync(T("LocalizationNoGameData"), "DW2 Mod Launcher");
                     return null;
                 }
-                if (scope == 1)
-                {
-                    string picked = await Dialogs.PickFromListAsync(T("CreateModKindLocalization"), T("LocalizationPickMod"), labels);
-                    int at = picked == null ? -1 : labels.IndexOf(picked);
-                    if (at < 0) return null;
-                    source.Mods.Add(candidates[at]);
-                    source.Label = ModLabel(candidates[at]);
-                }
-                else
-                {
-                    IList<string> picked = await Dialogs.PickManyFromListAsync(T("CreateModKindLocalization"), T("LocalizationPickMods"), labels);
-                    if (picked == null || picked.Count == 0) return null;
-                    // the list is by name, but text is merged in load order (a later Mod's line replaces an earlier one's)
-                    List<ModInfo> chosen = candidates.Where((m, i) => picked.Contains(labels[i])).ToList();
-                    source.Mods = Mods.Select(r => r.Mod).Where(chosen.Contains).ToList();
-                    source.Label = T("LocalizationLabelBaseAndChosen", ("Count", source.Mods.Count));
-                }
+                source.Label = T("LocalizationLabelBase");
+                return source;
             }
+            List<ModInfo> candidates = TranslatableMods(out List<string> labels);
+            if (labels.Count == 0)
+            {
+                await Dialogs.ShowMessageAsync(T("LocalizationNoMods"), "DW2 Mod Launcher");
+                return null;
+            }
+            IList<string> picked = await Dialogs.PickManyFromListAsync(T("CreateModKindLocalization"), T("LocalizationPickMods"), labels);
+            if (picked == null || picked.Count == 0) return null;
+            // the list is by name, but text is merged in load order (a later Mod's line replaces an earlier one's)
+            List<ModInfo> chosen = candidates.Where((m, i) => picked.Contains(labels[i])).ToList();
+            source.Mods = Mods.Select(r => r.Mod).Where(chosen.Contains).ToList();
+            source.Label = source.Mods.Count == 1 ? ModLabel(source.Mods[0]) : T("LocalizationLabelChosen", ("Count", source.Mods.Count));
             return source;
         }
 
-        /// <summary>The two-letter (or three) code the game's "_ja" text files and the Mod's language setting use. Null if cancelled.</summary>
-        private async Task<string> PromptLanguageCodeAsync(string initial)
+        /// <summary>
+        /// Asks for a new translation Mod's language and name in one dialog. Returns the language code (the two- or three-letter code the game's "_ja" text files
+        /// and the Mod's language setting use) and the name, or null if cancelled.
+        /// </summary>
+        private async Task<(string Code, string Name)?> PromptTranslationModAsync()
         {
-            string typed = await Dialogs.PromptTextAsync(T("CreateModKindLocalization"), T("LocalizationLanguagePrompt"), initial ?? "", T("OK"), T("Cancel"),
-                text => string.IsNullOrWhiteSpace(text) ? "" : T("LocalizationCodePreview", ("Code", LanguageCodeFrom(text))),
-                LocalizedLanguageChoices(), text => !IsLanguageCode(LanguageCodeFrom(text)));
-            return typed == null ? null : LanguageCodeFrom(typed);
+            string[] answer = await Dialogs.PromptTranslationModAsync(T("CreateModKindLocalization"), T("LocalizationLanguagePrompt"), LocalizedLanguageChoices(), T("CreateModPrompt"),
+                text => !IsLanguageCode(LanguageCodeFrom(text)),
+                text => T("LocalizationCodePreview", ("Code", LanguageCodeFrom(text))),
+                text => T("CreateModFolderPreview", ("Folder", LocalModManager.FolderNameFor(text))));
+            return answer == null ? ((string, string)?)null : (LanguageCodeFrom(answer[0]), answer[1]);
         }
 
         private Task<LocalizationResult> BuildTranslationAsync(string folder, TranslationSource source, string languageCode, bool keepExisting)
         {
             string gameRoot = settings.GameRoot;
-            return Task.Run(() => !source.IncludeBase && source.Mods.Count == 1
-                ? LocalizationModBuilder.Build(folder, LocalizationModBuilder.CollectModDataFiles(source.Mods[0]), LocalizationModBuilder.CollectModTextFiles(source.Mods[0]), languageCode, keepExisting)
-                : LocalizationModBuilder.Build(folder, LocalizationModBuilder.CollectDataFiles(gameRoot, source.Mods), LocalizationModBuilder.CollectTextFiles(gameRoot, source.Mods), languageCode, keepExisting));
+            return Task.Run(() => LocalizationModBuilder.Build(folder, LocalizationModBuilder.CollectDataFiles(gameRoot, source.Mods, source.IncludeBase),
+                LocalizationModBuilder.CollectTextFiles(gameRoot, source.Mods, source.IncludeBase), languageCode, keepExisting));
         }
 
-        /// <summary>Right-click a Mod, Add translation: adds the text of a chosen source to the Mod's patches and text files, leaving what it already has.</summary>
-        private async Task AddTranslationAsync()
+        /// <summary>Right-click Add translation / Add to existing translation: one Mod is selected and has a folder to take text from.</summary>
+        private bool CanTranslate()
+        {
+            return selectedRow != null && SelectedRows.Count <= 1 && !string.IsNullOrWhiteSpace(selectedRow.Mod.ContentRoot ?? selectedRow.Mod.Folder);
+        }
+
+        /// <summary>
+        /// Right-click a Mod, Add to existing translation: the clicked Mod is the source, and the player picks which of their own translation Mods
+        /// (those with a language) receives its text. What the translation already has is left alone, so translated text is never overwritten.
+        /// </summary>
+        private async Task AddToTranslationAsync()
         {
             if (selectedRow == null) return;
-            ModInfo target = selectedRow.Mod;
-            string targetName = ModLabel(target);
-            string folder = target.Folder;
-            TranslationSource source = await ChooseTranslationSourceAsync();
-            if (source == null) return;
-            string initial = LauncherMetaReader.Read(target)?.language;
-            string languageCode = await PromptLanguageCodeAsync(initial);
-            if (languageCode == null) return;
+            ModInfo source = selectedRow.Mod;
+            List<ModInfo> translations = Mods.Select(r => r.Mod).Where(m => m != source && IsOwnLocal(m) && !string.IsNullOrWhiteSpace(m.ModJsonPath)
+                && !string.IsNullOrWhiteSpace(LauncherMetaReader.Read(m)?.language)).OrderBy(ModLabel, StringComparer.CurrentCultureIgnoreCase).ToList();
+            if (translations.Count == 0)
+            {
+                await Dialogs.ShowMessageAsync(T("LocalizationNoTranslationMods"), "DW2 Mod Launcher");
+                return;
+            }
+            List<string> labels = translations.Select(m => ModLabel(m) + " (" + LauncherMetaReader.Read(m).language + ")").ToList();
+            string picked = await Dialogs.PickFromListAsync(T("AddToTranslation"), T("LocalizationPickTranslationMod", ("Mod", ModLabel(source))), labels);
+            int at = picked == null ? -1 : labels.IndexOf(picked);
+            if (at < 0) return;
+            ModInfo target = translations[at];
+            string languageCode = LauncherMetaReader.Read(target).language;
+            TranslationSource text = new TranslationSource { IncludeBase = false, Mods = new List<ModInfo> { source }, Label = ModLabel(source) };
             try
             {
-                if (string.IsNullOrWhiteSpace(initial))
-                {
-                    LauncherMetaWriter.StampLanguage(folder, Localization.CodeFor(languageCode), false);
-                    LauncherMetaWriter.StampPatchMissing(folder, "info", false); // a translation's entity may be absent because another mod replaced it
-                }
                 IsBusy = true;
                 LocalizationResult built;
-                try { built = await BuildTranslationAsync(folder, source, languageCode, true); }
+                try { built = await BuildTranslationAsync(target.Folder, text, languageCode, true); }
                 finally { IsBusy = false; }
                 if (built.Files == 0 && built.TextFiles == 0 && built.Skipped == 0)
                 {
-                    await Dialogs.ShowMessageAsync(T("LocalizationNothing", ("Target", source.Label ?? "")), "DW2 Mod Launcher");
+                    await Dialogs.ShowMessageAsync(T("LocalizationNothing", ("Target", text.Label)), "DW2 Mod Launcher");
                     return;
                 }
-                await Dialogs.ShowMessageAsync(T("LocalizationAdded", ("Mod", targetName), ("Strings", built.Strings), ("Files", built.Files), ("TextFiles", built.TextFiles), ("Skipped", built.Skipped), ("Unreadable", built.Unreadable.Count)), "DW2 Mod Launcher");
+                await Dialogs.ShowMessageAsync(T("LocalizationAdded", ("Mod", ModLabel(target)), ("Strings", built.Strings), ("Files", built.Files), ("TextFiles", built.TextFiles), ("Skipped", built.Skipped), ("Unreadable", built.Unreadable.Count)), "DW2 Mod Launcher");
                 Refresh();
             }
             catch (Exception ex)
             {
-                Logger.LogException("Add translation", ex);
+                Logger.LogException("Add to translation", ex);
                 await Dialogs.ShowMessageAsync(T("CreateModFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
             }
         }
 
-        private async Task CreateModAsync()
+        /// <summary>
+        /// Create Mod. With <paramref name="translate"/> (right-click a Mod, Add translation) the new Mod is a localization of that Mod: nothing is asked
+        /// about the kind or the source, the clicked Mod is the source and the text goes into a new Mod of its own.
+        /// </summary>
+        private async Task CreateModAsync(ModInfo translate = null)
         {
             if (string.IsNullOrWhiteSpace(settings.ManagedModsRoot))
             {
                 await Dialogs.ShowMessageAsync(T("CreateModNoFolder"), "DW2 Mod Launcher");
                 return;
             }
-            int kind = await Dialogs.ChooseAsync(T("CreateModKindPrompt"), T("CreateModTitle"),
-                new[] { T("CreateModKindEmpty"), T("CreateModKindLocalization"), T("Cancel") });
-            if (kind < 0 || kind > 1) return;
+            int kind = 1;
+            if (translate == null)
+            {
+                kind = await Dialogs.ChooseAsync(T("CreateModKindPrompt"), T("CreateModTitle"),
+                    new[] { T("CreateModKindEmpty"), T("CreateModKindLocalization"), T("Cancel") });
+                if (kind < 0 || kind > 1) return;
+            }
             bool localization = kind == 1;
 
-            // Localization: the base game, one Mod, the base with chosen Mods, or the base with every enabled Mod.
+            // Localization: the base game, or the Mods the player chooses.
             TranslationSource source = null;
-            if (localization)
+            if (translate != null) source = new TranslationSource { IncludeBase = false, Mods = new List<ModInfo> { translate }, Label = ModLabel(translate) };
+            else if (localization)
             {
                 source = await ChooseTranslationSourceAsync();
                 if (source == null) return;
             }
             string targetLabel = source?.Label;
 
-            string name = await Dialogs.PromptTextAsync(T("CreateModTitle"), T("CreateModPrompt"), "", T("OK"), T("Cancel"),
-                text => string.IsNullOrWhiteSpace(text) ? "" : T("CreateModFolderPreview", ("Folder", LocalModManager.FolderNameFor(text))));
-            if (name == null) return;
-            string languageCode = null;
+            string name, languageCode = null;
             if (localization)
             {
-                languageCode = await PromptLanguageCodeAsync(null);
-                if (languageCode == null) return;
+                (string Code, string Name)? answer = await PromptTranslationModAsync();
+                if (answer == null) return;
+                languageCode = answer.Value.Code;
+                name = answer.Value.Name;
+            }
+            else
+            {
+                name = await Dialogs.PromptTextAsync(T("CreateModTitle"), T("CreateModPrompt"), "", T("OK"), T("Cancel"),
+                    text => string.IsNullOrWhiteSpace(text) ? "" : T("CreateModFolderPreview", ("Folder", LocalModManager.FolderNameFor(text))));
+                if (name == null) return;
             }
             try
             {
@@ -3292,10 +3346,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // With several picks the one-mod actions step aside and the group ones (publish, mark up to date, delete) take over.
             PublishCommand.RaiseCanExecuteChanged();
             EditPropertiesCommand.RaiseCanExecuteChanged();
-            CreateModCommand.RaiseCanExecuteChanged();
             DeleteModCommand.RaiseCanExecuteChanged();
             UnsubscribeCommand.RaiseCanExecuteChanged();
             AddTranslationCommand.RaiseCanExecuteChanged();
+            AddToTranslationCommand.RaiseCanExecuteChanged();
             RenameModCommand.RaiseCanExecuteChanged();
             NewIdentityCommand.RaiseCanExecuteChanged();
             MarkUpToDateCommand.RaiseCanExecuteChanged();
