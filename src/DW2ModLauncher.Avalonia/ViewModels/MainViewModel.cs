@@ -536,6 +536,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool SelectedHasGuide { get { return selectedRow?.Mod.DocsUrl != null; } }
         public bool SelectedHasSteamPage { get { return SteamPageId(selectedRow) != null; } }
         public bool SelectedIsWorkshop { get { return selectedRow != null && selectedRow.Mod.IsWorkshop; } }
+        /// <summary>The selected Workshop mod has a newer version on Steam than the files installed: the details header says so, with a Force update button.</summary>
+        public bool HasSteamUpdate { get { return SteamEnabled && selectedRow != null && selectedRow.Mod.IsWorkshop && selectedRow.Mod.UpdateState == "update"; } }
         /// <summary>The authoring actions (properties, publish, translate, rename, delete) only apply to mods that are not Workshop downloads.</summary>
         public bool SelectedIsLocal { get { return selectedRow != null && !selectedRow.Mod.IsWorkshop; } }
         /// <summary>A local mod that is the player's own: it names no author yet, or names the player's Author setting. A local mod by someone else (a catalog download) can only be removed.</summary>
@@ -554,6 +556,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>Whether the Mods list shows the Browse Mod Catalog button (a setting).</summary>
         public bool CatalogEnabled { get { return settings.CatalogEnabled; } }
         public void CatalogSettingChanged() { Raise(nameof(CatalogEnabled)); }
+        /// <summary>The player makes mods (Settings, or found from their local mods): the code-hook cautions are shown too, not only the conflicts.</summary>
+        public bool IsModAuthor { get { return ModAuthorMode.IsOn(settings, AllMods); } }
+        /// <summary>What <see cref="IsModAuthor"/> would be without a choice made in Settings.</summary>
+        public bool DetectedModAuthor { get { return ModAuthorMode.Detect(settings, AllMods); } }
+        /// <summary>The author mode or the author name changed: grade the code overlaps again and redraw the list's health.</summary>
+        public void AuthorModeChanged()
+        {
+            AnalyzeHooks();
+            RefreshRowStates();
+        }
         public LauncherSettingsStore SettingsStore { get { return settingsStore; } }
         /// <summary>DW2's own named profiles, next to mods.json.</summary>
         public GameProfileStore GameProfiles { get { return new GameProfileStore(Path.GetDirectoryName(ModsJsonPath() ?? "")); } }
@@ -1073,6 +1085,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach ((ModInfo mod, int claims) in migrated.Written) Logger.Log("Hook claims", (mod.DisplayName ?? mod.Id) + ": " + claims + " hook claims made from its Compatible with entries");
             HookAnalysis = HookOverlapAnalyzer.Analyze(OrderedEnabledMods(), observed, HookFiles.SettingIsOn, new HashSet<string>(settings.AcknowledgedHooks ?? new List<string>()), key => T(key),
                 notEnabled: AllMods.Where(m => !IsSelected(m)));
+            // a player who makes no mods sees real conflicts only; the cautions are for an author to look into
+            if (!IsModAuthor) HookOverlapAnalyzer.HideCautions(HookAnalysis);
             HookOverlapAnalyzer.Apply(AllMods, HookAnalysis, key => T(key));
             // an unreadable hooks file is an error to show; stale data and overlaps are shown on the mods
             foreach (HookNote note in HookAnalysis.Notes.Where(n => n.Error)) AddProblem(note.Text);
@@ -1229,6 +1243,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
 
         private void RefreshRowStates()
         {
+            Raise(nameof(HasSteamUpdate));
             MarkUpdatedRows();
             // mods.json can list mods that aren't installed (or aren't shown); the game skips those, so number only the ones we have.
             HashSet<string> shown = new HashSet<string>(Mods.Select(r => r.Mod.ActiveToken).Where(t => !string.IsNullOrEmpty(t)), StringComparer.OrdinalIgnoreCase);
@@ -1576,6 +1591,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private void ShowDetails()
         {
             Raise(nameof(HasSelection));
+            Raise(nameof(HasSteamUpdate));
             ModInfo mod = selectedRow == null ? null : selectedRow.Mod;
             if (mod == null)
             {

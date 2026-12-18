@@ -1,5 +1,11 @@
 ## Unreleased
 
+## 1.1.20 (2026-12-18)
+- The details panel of a Workshop mod that has a newer version on Steam says "Steam update available:" in its header, with a Force update button that does what Force Steam update in the right-click menu does
+- Fixed: on Linux, Open Save Game Folder said "Folder not found" while a mod such as Save Vault kept the saves elsewhere: the folder the game names is a Windows path (Z:\... or inside its Wine prefix) and is now mapped to the real folder
+- A code mod that replaces a game method no longer clashes with another mod's change to the result that method gives (the game still runs the second mod's change afterwards), so such pairs are no longer reported as conflicts
+- Players who make no mods of their own see only real code conflicts; the milder overlaps (two mods both changing what one game method returns or is given) are shown to mod authors, found automatically from your own mods, with a Settings checkbox under Mod authoring to change it
+
 ## 1.1.19 (2026-12-17)
 - Right-click Republish, on one Mod or several, overwrites what is published, as the version already published, after one confirmation
 

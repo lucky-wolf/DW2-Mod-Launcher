@@ -32,6 +32,7 @@
             <CheckBox IsChecked="{Binding AutoUpdateDescription}" Content="{Binding L[SettingsAutoUpdateDescription]}" ToolTip.Tip="{Binding L[SettingsAutoUpdateDescriptionTooltip]}" />
           </StackPanel>
         </Grid>
+        <CheckBox IsChecked="{Binding AuthorHookDetails}" Content="{Binding L[SettingsAuthorHookDetails]}" ToolTip.Tip="{Binding L[SettingsAuthorHookDetailsTooltip]}" />
       </StackPanel>
 
       <!-- Signing what you publish (optional) -->

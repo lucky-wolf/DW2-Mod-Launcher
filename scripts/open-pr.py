@@ -16,6 +16,9 @@ Usage:
   scripts/open-pr.py --skip-checks   # skip the checks, just push + open the PR
   scripts/open-pr.py --dry-run       # run the checks, commit/push/PR nothing
   scripts/open-pr.py --no-mod-sync   # leave mods/DW2 Mod Launcher (the launcher's Workshop item) alone
+
+Before it commits, it runs release-message.py --copy: the Workshop announcement for what the launcher has published is put on the clipboard,
+and the version is recorded as announced in docs/announced-releases.json, which that commit then holds (--dry-run only looks, recording nothing).
 """
 
 import argparse
@@ -73,6 +76,23 @@ def compute_pr_description(repo_root: Path, target: str) -> str:
         return "\n".join(f"- {entry}" for entry in entries)
     log = proc.git(repo_root, "log", f"origin/{target}..HEAD", "--reverse", "--format=%s").stdout
     return "\n".join(f"- {line}" for line in log.splitlines() if line.strip())
+
+
+def copy_release_message(repo_root: Path, dry_run: bool) -> None:
+    """Puts the Workshop announcement for what the launcher has published on the clipboard (release-message.py --copy), before the commit below:
+    it records the announced version in docs/announced-releases.json, and that change belongs in the same commit. The mod folder sync already ran
+    (or was switched off), so release-message.py does not sync again. When the version was announced by an earlier run, it copies the previous
+    message again (--last) so the clipboard always has the message. Nothing here stops the PR: a failure is said and the run goes on."""
+    output.step("release message")
+    script = repo_root / "scripts" / "release-message.py"
+    base = [sys.executable, str(script), "--no-sync", "--copy"]
+    result = subprocess.run(base + (["--peek"] if dry_run else []), cwd=repo_root)
+    if result.returncode == 0:
+        return
+    print("  nothing new to announce (or it could not be worked out); copying the previous message again")
+    result = subprocess.run(base + ["--last"], cwd=repo_root)
+    if result.returncode != 0:
+        print("  warning: no release message was copied - run scripts/release-message.py --copy yourself")
 
 
 def handle_format_check(repo_root: Path) -> None:
@@ -217,6 +237,8 @@ def main() -> int:
 
     # Computed before the commit so the suggested message is the release title ("Released as vX.Y.Z"), as in DW2-XL.
     pr_title = compute_pr_title(repo_root, target, current_branch)
+
+    copy_release_message(repo_root, args.dry_run)
 
     output.step("uncommitted changes")
     if proc.git(repo_root, "status", "--porcelain").stdout.strip():

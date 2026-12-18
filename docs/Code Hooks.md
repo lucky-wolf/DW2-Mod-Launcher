@@ -14,9 +14,11 @@ Per pair of mods on one target, using the worst combination of their patches:
 
 | Severity | When |
 |---|---|
-| Info | Either patch only observes; or the mods are by one author; or either mod declares `hooksCoordinatedWith` the other. Not shown on the mod list. |
+| Info | Either patch only observes; or one patch skips the original and the other is a postfix or finalizer (Harmony runs those after a skip, so the skipper never starves them, whether they observe or change the result); or the mods are by one author; or either mod declares `hooksCoordinatedWith` the other. Not shown on the mod list. |
 | Caution | Both patches change something (`changes-result`, `changes-args`, `rewrites`), including two transpilers (Harmony chains them; they break only if they match the same IL). |
 | Conflict | One patch may skip the original (`skips-original`) and the other mod is by a different author. |
+
+**Who sees which level.** Conflicts are shown to everyone. Cautions are for mod authors: they are how two mods layer changes on one method, which an author can look into and a player cannot act on. `ModAuthorMode` decides: `LauncherSettings.AuthorHookDetails` when the player chose (the checkbox under Settings, Mod authoring), else on exactly when a local mod is the player's own (`CatalogAutoUpdate.IsOwn`, the Mine filter). `MainViewModel.AnalyzeHooks` calls `HookOverlapAnalyzer.HideCautions` when it is off, which turns the cautions into Info before the counters and notes are made. The setting stores a choice only when it differs from what detection finds, so a player who starts making mods later is picked up.
 
 One level lower when the two patches order themselves explicitly (Harmony before/after naming the other's ID) or the mods declare a `loadAfter`/`loadBefore` between them. A declared hook whose `setting` is off is ignored.
 

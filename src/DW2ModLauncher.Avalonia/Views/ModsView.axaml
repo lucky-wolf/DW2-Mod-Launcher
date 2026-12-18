@@ -240,6 +240,11 @@
           <SelectableTextBlock Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailSource}" />
           <SelectableTextBlock IsVisible="{Binding HasPublishState}" Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailPublishState}" ToolTip.Tip="{Binding DetailPublishTip}" />
           <SelectableTextBlock IsVisible="{Binding HasVisibility}" Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailVisibility}" />
+          <!-- A newer version of this Workshop mod is on Steam: the same action as Force Steam update in the right-click menu. -->
+          <StackPanel IsVisible="{Binding HasSteamUpdate}" Orientation="Horizontal" Spacing="8">
+            <TextBlock VerticalAlignment="Center" Foreground="{StaticResource Dw2Muted}" Text="{Binding L[SteamUpdateLine]}" />
+            <Button Content="{Binding L[ForceUpdateButton]}" Command="{Binding ForceUpdateCommand}" Padding="10,2" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding L[ForceUpdateTooltip]}" />
+          </StackPanel>
         </StackPanel>
         <StackPanel>
           <Border DataContext="{Binding ConflictCallout}" IsVisible="{Binding IsVisible}" ToolTip.Tip="{Binding Tip}" Classes="problems" Classes.conflict="{Binding IsConflict}" Padding="10,4" Margin="0,0,0,8">

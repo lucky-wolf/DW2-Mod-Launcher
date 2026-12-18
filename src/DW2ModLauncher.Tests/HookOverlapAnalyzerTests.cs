@@ -70,6 +70,57 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void PostfixThatChangesTheResultBesideASkippingPrefixIsInfo()
+        {
+            // Harmony runs postfixes after a prefix skipped the original, so the skipper never starves one
+            HookAnalysis analysis = Run(new List<ModInfo> { Mod("A", "x"), Mod("B", "y") }, new Dictionary<string, (HookManifest, string)>
+            {
+                ["A"] = Declares(("G:Pick()", "prefix", "skips-original")),
+                ["B"] = Declares(("G:Pick()", "postfix", "changes-result")),
+            });
+            Assert.Equal(HookSeverity.Info, Assert.Single(analysis.Overlaps).Severity);
+        }
+
+        [Fact]
+        public void HidingCautionsKeepsConflictsAndClearsTheHealthCounters()
+        {
+            List<ModInfo> mods = new List<ModInfo> { Mod("A", "x"), Mod("B", "y"), Mod("C", "z") };
+            HookAnalysis analysis = Run(mods, new Dictionary<string, (HookManifest, string)>
+            {
+                ["A"] = Declares(("G:Soft()", "postfix", "changes-result"), ("G:Hard()", "prefix", "skips-original")),
+                ["B"] = Declares(("G:Soft()", "postfix", "changes-result")),
+                ["C"] = Declares(("G:Hard()", "prefix", "skips-original")),
+            });
+            HookOverlapAnalyzer.HideCautions(analysis);
+            HookOverlapAnalyzer.Apply(mods, analysis, T);
+            Assert.Equal(0, mods[1].HookCautionCount);
+            Assert.Equal(1, mods[0].HookConflictCount);
+            Assert.Equal(HookSeverity.Info, analysis.Overlaps.Single(o => o.Target == "G:Soft()").Severity);
+        }
+
+        [Fact]
+        public void AnAuthorIsFoundFromLocalModsThatAreTheirOwn()
+        {
+            LauncherSettings settings = new LauncherSettings { AuthorName = "me" };
+            Assert.False(ModAuthorMode.IsOn(settings, new List<ModInfo> { Mod("a", "x"), new ModInfo { Id = "w", Author = "", IsWorkshop = true } }));
+            Assert.True(ModAuthorMode.IsOn(settings, new List<ModInfo> { Mod("a", "x"), Mod("b", "ME") }));
+            Assert.True(ModAuthorMode.IsOn(settings, new List<ModInfo> { Mod("c", null) }));
+            settings.AuthorHookDetails = false;
+            Assert.False(ModAuthorMode.IsOn(settings, new List<ModInfo> { Mod("b", "me") }));
+        }
+
+        [Fact]
+        public void TwoSkippingPrefixesAreStillAConflict()
+        {
+            HookAnalysis analysis = Run(new List<ModInfo> { Mod("A", "x"), Mod("B", "y") }, new Dictionary<string, (HookManifest, string)>
+            {
+                ["A"] = Declares(("G:Pick()", "prefix", "skips-original")),
+                ["B"] = Declares(("G:Pick()", "prefix", "skips-original")),
+            });
+            Assert.Equal(HookSeverity.Conflict, Assert.Single(analysis.Overlaps).Severity);
+        }
+
+        [Fact]
         public void TwoTranspilersAreACautionNotAConflict()
         {
             HookAnalysis analysis = Run(new List<ModInfo> { Mod("A", "x"), Mod("B", "y") }, new Dictionary<string, (HookManifest, string)>
@@ -98,7 +149,7 @@ namespace DW2ModLauncher.Tests
             var manifests = new Dictionary<string, (HookManifest, string)>
             {
                 ["A"] = Declares(("G:M()", "prefix", "skips-original")),
-                ["B"] = Declares(("G:M()", "postfix", "changes-result")),
+                ["B"] = Declares(("G:M()", "prefix", "changes-args")),
             };
             ModInfo a = Mod("A", "x"), b = Mod("B", "y");
             Assert.Equal(HookSeverity.Conflict, Assert.Single(Run(new List<ModInfo> { a, b }, manifests).Overlaps).Severity);
@@ -113,7 +164,7 @@ namespace DW2ModLauncher.Tests
             var manifests = new Dictionary<string, (HookManifest, string)>
             {
                 ["A"] = Declares(("G:M()", "prefix", "skips-original")),
-                ["B"] = Declares(("G:M()", "postfix", "changes-result")),
+                ["B"] = Declares(("G:M()", "prefix", "changes-args")),
             };
             ModInfo a = Mod("A", "x"), b = Mod("B", "y");
             a.Version = "0.4.0";
@@ -211,7 +262,7 @@ namespace DW2ModLauncher.Tests
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, new Dictionary<string, (HookManifest, string)>
             {
                 ["A"] = Declares(("G:M()", "prefix", "skips-original")),
-                ["B"] = Declares(("G:M()", "postfix", "changes-result")),
+                ["B"] = Declares(("G:M()", "prefix", "changes-args")),
             });
             HookOverlapAnalyzer.Apply(new[] { a, b }, analysis, T);
             Assert.Equal(1, a.HookConflictCount);

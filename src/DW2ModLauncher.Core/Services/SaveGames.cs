@@ -28,10 +28,29 @@ namespace DW2ModLauncher.Core.Services
                 {
                     if (!line.StartsWith(FolderPrefix, StringComparison.Ordinal)) continue;
                     string named = line.Substring(FolderPrefix.Length).Trim();
-                    if (named.Length > 0) { managed = true; return named; }
+                    if (named.Length > 0) { managed = true; return ToHostPath(named, gameRoot, OperatingSystem.IsWindows()); }
                 }
             }
             return own;
+        }
+
+        /// <summary>
+        /// A folder as the game wrote it, as the launcher can open it. The note is written by the game, so under Proton it holds a Windows path (<c>Z:\home\me\Saves</c>,
+        /// or <c>C:\users\steamuser\Documents\...</c> inside the Wine prefix); on Linux that is mapped back: Z: is the host's root, C: the prefix's drive_c, any other
+        /// letter the prefix's dosdevices entry. A Windows host, or a path that already is a host path, is returned as it is.
+        /// </summary>
+        internal static string ToHostPath(string gamePath, string gameRoot, bool hostIsWindows)
+        {
+            if (hostIsWindows || gamePath.Length < 3 || !char.IsAsciiLetter(gamePath[0]) || gamePath[1] != ':' || (gamePath[2] != '\\' && gamePath[2] != '/')) return gamePath;
+            string rest = gamePath.Substring(3).Replace('\\', '/');
+            char drive = char.ToLowerInvariant(gamePath[0]);
+            if (drive == 'z') return "/" + rest;
+            string driveC = PathTokens.ProtonDriveC(gameRoot);
+            if (driveC == null) return gamePath;
+            string prefix = driveC.TrimEnd('/', '\\');
+            if (drive == 'c') return prefix + "/" + rest;
+            // the prefix folder is drive_c's parent; Wine keeps each other drive as a link in its dosdevices folder
+            return prefix.Substring(0, prefix.Length - "drive_c".Length) + "dosdevices/" + drive + ":/" + rest;
         }
 
         /// <summary>The newest save in <paramref name="dir"/>, or null when there is none.</summary>

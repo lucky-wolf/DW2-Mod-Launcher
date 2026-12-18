@@ -336,10 +336,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool catalogEnabled = true;
         private bool steamEnabled = true;
         private bool publishToGitHub;
+        private bool authorHookDetails;
         private string catalogUrl = "";
         /// <summary>The game starts with its --skip-splash switch, so the splash screen is not shown.</summary>
         public bool SteamEnabled { get { return steamEnabled; } set { if (Set(ref steamEnabled, value)) { LinkSteamCommand?.RaiseCanExecuteChanged(); Raise(nameof(SteamHelperChecked)); } } }
         public bool PublishToGitHub { get { return publishToGitHub; } set { Set(ref publishToGitHub, value); } }
+        /// <summary>Show code-hook cautions as well as conflicts. Starts as what the launcher decided (the player has mods of their own) or what they chose.</summary>
+        public bool AuthorHookDetails { get { return authorHookDetails; } set { Set(ref authorHookDetails, value); } }
         public bool CatalogEnabled { get { return catalogEnabled; } set { Set(ref catalogEnabled, value); } }
         /// <summary>The catalog address box; empty means the built-in address.</summary>
         public string CatalogUrl { get { return catalogUrl; } set { Set(ref catalogUrl, value ?? ""); } }
@@ -512,6 +515,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CatalogEnabled = s.CatalogEnabled;
             SteamEnabled = s.SteamEnabled == true;
             PublishToGitHub = s.PublishToGitHub;
+            AuthorHookDetails = main.IsModAuthor;
             SignMods = s.SignMods;
             RefreshKey();
             CatalogUrl = s.CatalogUrl ?? "";
@@ -576,7 +580,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return false;
             }
             CatalogUrl = catalog;
-            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && graphics == s.Graphics && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "") && gameVideoCard == (s.GameVideoCard ?? "")) return true;
+            if (pathsSame && extension == ModDescriptionFile.NormalizeExtension(s.DescriptionExtension) && author == (s.AuthorName ?? "") && autoUpdateDescription == s.AutoUpdateDescription && openSteamPage == s.OpenSteamPageAfterPublish && autoSaveProfileOnExit == s.AutoSaveProfileOnExit && autoSaveProfileOnLaunch == s.AutoSaveProfileOnLaunch && steamHelperProcess == s.SteamHelperProcessEnabled && clearCrashIndication == s.ClearCrashIndication && skipSplash == s.SkipSplash && graphics == s.Graphics && catalogEnabled == s.CatalogEnabled && publishToGitHub == s.PublishToGitHub && signMods == s.SignMods && catalog == (s.CatalogUrl ?? "") && gameMonitor == (s.GameMonitor ?? "") && gameVideoCard == (s.GameVideoCard ?? "") && authorHookDetails == main.IsModAuthor) return true;
             s.ClearCrashIndication = clearCrashIndication;
             s.SkipSplash = skipSplash;
             s.Graphics = graphics;
@@ -584,6 +588,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             s.SteamEnabled = steamEnabled;
             s.PublishToGitHub = publishToGitHub;
             s.SignMods = signMods;
+            s.AuthorName = author;
+            // a choice is stored only when it differs from what the launcher finds by itself, so a player who starts making mods later is detected
+            s.AuthorHookDetails = authorHookDetails == main.DetectedModAuthor ? (bool?)null : authorHookDetails;
+            main.AuthorModeChanged();
             s.CatalogUrl = catalog.Length == 0 ? null : catalog;
             main.CatalogSettingChanged();
             s.GameMonitor = gameMonitor;

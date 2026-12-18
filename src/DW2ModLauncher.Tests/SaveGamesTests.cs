@@ -29,6 +29,24 @@ namespace DW2ModLauncher.Tests
             Assert.True(managed);
         }
 
+        [Theory]
+        [InlineData(@"Z:\home\me\Saved Games", "/home/me/Saved Games")]
+        [InlineData(@"C:\users\steamuser\Documents\DW2\Saved Games", "compatdata/1531540/pfx/drive_c/users/steamuser/Documents/DW2/Saved Games")]
+        [InlineData(@"D:\Vault", "compatdata/1531540/pfx/dosdevices/d:/Vault")]
+        [InlineData("/already/a/host/path", "/already/a/host/path")]
+        public void UnderProtonTheNotesWindowsPathIsMappedToTheHost(string named, string expected)
+        {
+            string mapped = SaveGames.ToHostPath(named, "/s/steamapps/common/Distant Worlds 2", hostIsWindows: false).Replace('\\', '/');
+            // the prefix part is found with the test machine's path rules (a Windows machine puts a drive letter in front), so only what follows steamapps/ is compared
+            Assert.Equal(expected, mapped.Contains("steamapps/") ? mapped.Substring(mapped.IndexOf("steamapps/") + "steamapps/".Length) : mapped);
+        }
+
+        [Fact]
+        public void OnWindowsThePathIsLeftAlone()
+        {
+            Assert.Equal(@"D:\Vault", SaveGames.ToHostPath(@"D:\Vault", "C:/Steam/steamapps/common/Distant Worlds 2", hostIsWindows: true));
+        }
+
         [Fact]
         public void WithoutAManagingModOrANoteTheGamesOwnFolderIsUsed()
         {

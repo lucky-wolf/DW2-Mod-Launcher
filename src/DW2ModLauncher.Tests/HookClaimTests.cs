@@ -49,7 +49,7 @@ namespace DW2ModLauncher.Tests
         public void AClaimHoldsAcrossVersionsOfBothMods()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { ha }),
@@ -69,7 +69,7 @@ namespace DW2ModLauncher.Tests
         public void EitherModsFileMayHoldTheClaim()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { ha }, new[] { ClaimOf(Target, a, b, ha, hb) }),
@@ -86,14 +86,14 @@ namespace DW2ModLauncher.Tests
         public void AChangeToEitherSidesPatchesDropsTheClaimAndSaysWhat(string change)
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             HookClaim claim = ClaimOf(Target, b, a, hb, ha);
             List<DeclaredHook> nowB = new List<DeclaredHook> { hb };
             switch (change)
             {
-                case "signature": nowB[0] = Hook(Target, "postfix", "changes-result", "(ref System.Int32 amount) -> System.Void"); break;
+                case "signature": nowB[0] = Hook(Target, "prefix", "changes-args", "(ref System.Int32 amount) -> System.Void"); break;
                 case "kind": nowB[0] = Hook(Target, "prefix", "skips-original"); break;
-                case "priority": nowB[0] = Hook(Target, "postfix", "changes-result", priority: 200); break;
+                case "priority": nowB[0] = Hook(Target, "prefix", "changes-args", priority: 200); break;
                 case "extra patch": nowB.Add(Hook(Target, "transpiler", "rewrites")); break;
             }
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, new Dictionary<string, HookManifest> { ["A"] = Manifest(new[] { ha }), ["B"] = Manifest(nowB, new[] { claim }) });
@@ -112,7 +112,7 @@ namespace DW2ModLauncher.Tests
         public void AClaimStillHoldsWhenAPatchItListsIsNotInstalledNow()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result"), hbt = Hook(Target, "transpiler", "rewrites");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args"), hbt = Hook(Target, "transpiler", "rewrites");
             HookClaim claim = HookClaims.Make(Target, b, a, new List<HookParticipant> { Part(hb), Part(hbt) }, new List<HookParticipant> { Part(ha) }, null, new DateTime(2026, 11, 15));
             // B's feature with the transpiler is switched off in this run
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, new Dictionary<string, HookManifest> { ["A"] = Manifest(new[] { ha }), ["B"] = Manifest(new[] { hb }, new[] { claim }) });
@@ -129,7 +129,7 @@ namespace DW2ModLauncher.Tests
         public void MakingAClaimAgainKeepsWhatTheEarlierOneCovered()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result"), hbt = Hook(Target, "transpiler", "rewrites");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args"), hbt = Hook(Target, "transpiler", "rewrites");
             HookClaim first = HookClaims.Make(Target, b, a, new List<HookParticipant> { Part(hb), Part(hbt) }, new List<HookParticipant> { Part(ha) }, null, new DateTime(2026, 11, 15));
             HookClaim again = HookClaims.Make(Target, b, a, new List<HookParticipant> { Part(hb) }, new List<HookParticipant> { Part(ha) }, null, new DateTime(2026, 11, 16), first);
             Assert.Equal(first.Self.Hash, again.Self.Hash);
@@ -140,7 +140,7 @@ namespace DW2ModLauncher.Tests
         public void AChangeInThePartnersPatchAlsoDropsIt()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             HookClaim claim = ClaimOf(Target, b, a, hb, ha);
             DeclaredHook nowA = Hook(Target, "prefix", "skips-original", "(System.Int32 amount, System.Object __instance) -> System.Boolean");
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, new Dictionary<string, HookManifest> { ["A"] = Manifest(new[] { nowA }), ["B"] = Manifest(new[] { hb }, new[] { claim }) });
@@ -152,13 +152,13 @@ namespace DW2ModLauncher.Tests
         public void ADifferentOverloadIsADifferentTargetSoItIsNotCovered()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             HookClaim claim = ClaimOf(Target, b, a, hb, ha);
             string other = "G:Hit(System.Int32,System.Single)";
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { Hook(other, "prefix", "skips-original") }),
-                ["B"] = Manifest(new[] { Hook(other, "postfix", "changes-result") }, new[] { claim })
+                ["B"] = Manifest(new[] { Hook(other, "prefix", "changes-args") }, new[] { claim })
             });
             Assert.Equal(HookSeverity.Conflict, Assert.Single(analysis.Overlaps).Severity);
             Assert.Empty(analysis.ClaimProblems);
@@ -168,7 +168,7 @@ namespace DW2ModLauncher.Tests
         public void APatchWithNoSignatureCannotBeCheckedAndIsSaidSo()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             HookClaim claim = ClaimOf(Target, b, a, hb, ha);
             DeclaredHook unsigned = Hook(Target, "prefix", "skips-original", signature: null);
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, new Dictionary<string, HookManifest> { ["A"] = Manifest(new[] { unsigned }), ["B"] = Manifest(new[] { hb }, new[] { claim }) });
@@ -183,12 +183,12 @@ namespace DW2ModLauncher.Tests
             ModInfo a = Mod("A"), b = Mod("B");
             b.HooksCoordinatedWith.Add("A");
             string second = "G:Other()";
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             HookClaim claim = ClaimOf(Target, b, a, hb, ha);
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { ha, Hook(second, "prefix", "skips-original") }),
-                ["B"] = Manifest(new[] { hb, Hook(second, "postfix", "changes-result") }, new[] { claim })
+                ["B"] = Manifest(new[] { hb, Hook(second, "prefix", "changes-args") }, new[] { claim })
             };
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, files);
             Assert.Equal(HookSeverity.Info, analysis.Overlaps.Single(o => o.Target == Target).Severity);
@@ -198,7 +198,7 @@ namespace DW2ModLauncher.Tests
         [Fact]
         public void TheFactsDigestIsStableAndTheOrderOfPatchesDoesNotMatter()
         {
-            DeclaredHook h1 = Hook(Target, "prefix", "skips-original"), h2 = Hook(Target, "postfix", "changes-result");
+            DeclaredHook h1 = Hook(Target, "prefix", "skips-original"), h2 = Hook(Target, "prefix", "changes-args");
             List<string> one = HookFacts.Side(new[] { Part(h1), Part(h2) }), two = HookFacts.Side(new[] { Part(h2), Part(h1) });
             Assert.Equal(one, two);
             Assert.Equal(HookFacts.Hash(one), HookFacts.Hash(two));
@@ -218,7 +218,7 @@ namespace DW2ModLauncher.Tests
         {
             ModInfo a = Mod("A", "2.0"), b = Mod("B");
             b.HooksCoordinatedWith.Add("A@2.0");
-            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+            DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Manifest(new[] { ha }), ["B"] = Manifest(new[] { hb }) };
             Dictionary<string, List<HookClaim>> written = new Dictionary<string, List<HookClaim>>();
 
@@ -243,7 +243,7 @@ namespace DW2ModLauncher.Tests
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { Hook(Target, "prefix", "skips-original") }),
-                ["B"] = Manifest(new[] { Hook(Target, "postfix", "changes-result") })
+                ["B"] = Manifest(new[] { Hook(Target, "prefix", "changes-args") })
             };
             Assert.Empty(Migrate(new List<ModInfo> { a, b }, files, new Dictionary<string, List<HookClaim>>()).Written);
         }
@@ -257,7 +257,7 @@ namespace DW2ModLauncher.Tests
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { Hook(Target, "prefix", "skips-original"), Hook(second, "prefix", "skips-original", signature: null) }),
-                ["B"] = Manifest(new[] { Hook(Target, "postfix", "changes-result"), Hook(second, "postfix", "changes-result") })
+                ["B"] = Manifest(new[] { Hook(Target, "prefix", "changes-args"), Hook(second, "prefix", "changes-args") })
             };
             Assert.Empty(Migrate(new List<ModInfo> { a, b }, files, new Dictionary<string, List<HookClaim>>()).Written);
             Assert.Empty(files["B"].Claims);
@@ -272,7 +272,7 @@ namespace DW2ModLauncher.Tests
             Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest>
             {
                 ["A"] = Manifest(new[] { Hook(Target, "prefix", "skips-original") }),
-                ["B"] = Manifest(new[] { Hook(Target, "postfix", "changes-result") })
+                ["B"] = Manifest(new[] { Hook(Target, "prefix", "changes-args") })
             };
             Assert.Empty(Migrate(new List<ModInfo> { a, b }, files, new Dictionary<string, List<HookClaim>>()).Written);
         }
@@ -290,7 +290,7 @@ namespace DW2ModLauncher.Tests
                 ModInfo b = Mod("B");
                 b.Folder = folder;
                 ModInfo a = Mod("A");
-                DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "postfix", "changes-result");
+                DeclaredHook ha = Hook(Target, "prefix", "skips-original"), hb = Hook(Target, "prefix", "changes-args");
                 HookFiles.WriteClaims(b, new[] { ClaimOf(Target, b, a, hb, ha) });
 
                 JsonObject root = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, HookFiles.ManifestFileName))).AsObject();
