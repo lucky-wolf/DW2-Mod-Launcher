@@ -148,7 +148,7 @@ namespace DW2ModLauncher.Core.Services
         }
 
         /// <summary>.../steamapps/compatdata/&lt;app id&gt;/pfx/drive_c, found from a game folder of the form .../steamapps/common/&lt;game&gt;.</summary>
-        private static string ProtonDriveC(string gameRoot)
+        internal static string ProtonDriveC(string gameRoot)
         {
             if (string.IsNullOrWhiteSpace(gameRoot)) return null;
             DirectoryInfo common = new DirectoryInfo(gameRoot.Trim().TrimEnd('/', '\\')).Parent;

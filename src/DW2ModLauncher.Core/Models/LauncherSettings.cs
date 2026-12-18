@@ -92,6 +92,11 @@ namespace DW2ModLauncher.Core.Models
         /// Steam menu items, no Steam publishing). Null = never decided; <see cref="Services.SteamSwitch.Resolve"/> sets it from whether Steam is installed.
         /// </summary>
         public bool? SteamEnabled { get; set; }
+        /// <summary>
+        /// Show the code-hook findings that matter to mod authors (cautions: two mods both change what one game method returns or is given) and not only the real
+        /// conflicts. Null = decided by <see cref="Services.ModAuthorMode.Detect"/>: on when the player has mods of their own. A choice made in Settings is kept.
+        /// </summary>
+        public bool? AuthorHookDetails { get; set; }
         /// <summary>The Workshop folder to scan and watch: the saved one while Steam is on, otherwise none (blank).</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public string EffectiveWorkshopRoot { get { return SteamEnabled == true ? WorkshopRoot : ""; } }

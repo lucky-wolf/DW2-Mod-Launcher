@@ -38,7 +38,7 @@ namespace DW2ModLauncher.Tests
         {
             ModInfo a = Mod("A"), b = Mod("B");
             List<ModInfo> mods = new List<ModInfo> { a, b };
-            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("postfix", "changes-result") };
+            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("prefix", "changes-args") };
 
             HookReviewItem item = Assert.Single(Open(Run(mods, files), a));
             Assert.False(item.Changed);
@@ -59,11 +59,11 @@ namespace DW2ModLauncher.Tests
         {
             ModInfo a = Mod("A"), b = Mod("B");
             List<ModInfo> mods = new List<ModInfo> { a, b };
-            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("postfix", "changes-result") };
+            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("prefix", "changes-args") };
             HookClaim claim = Open(Run(mods, files), a).Single().Claim;
             Assert.Equal(ClaimStanding.InForce, HookReview.Check(claim, a, b, Run(mods, files)).Standing);
 
-            files["B"] = Declares("postfix", "changes-result", "(ref System.Int32 amount) -> System.Void");
+            files["B"] = Declares("prefix", "changes-args", "(ref System.Int32 amount) -> System.Void");
             HookAnalysis changed = Run(mods, files);
             ClaimCheck check = HookReview.Check(claim, a, b, changed);
             Assert.Equal(ClaimStanding.Changed, check.Standing);
@@ -79,7 +79,7 @@ namespace DW2ModLauncher.Tests
         public void AMarkForATargetNobodyPatchesAnymoreHasNothingToCheck()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("postfix", "changes-result") };
+            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("prefix", "changes-args") };
             HookClaim claim = Open(Run(new List<ModInfo> { a, b }, files), a).Single().Claim;
             files["B"] = new HookManifest();
             Assert.Null(HookReview.Check(claim, a, b, Run(new List<ModInfo> { a, b }, files)));
@@ -90,11 +90,11 @@ namespace DW2ModLauncher.Tests
         public void OnlyWantedPartnersCountAndOverlapsNotKnownInFullCannotBeMarked()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("postfix", "changes-result") };
+            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("prefix", "changes-args") };
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, files);
             Assert.Empty(HookReview.Candidates(analysis, a, m => false, Now));
 
-            files["B"] = Declares("postfix", "changes-result", signature: null);
+            files["B"] = Declares("prefix", "changes-args", signature: null);
             HookReviewItem item = Assert.Single(Open(Run(new List<ModInfo> { a, b }, files), a));
             Assert.Null(item.Claim);
         }
@@ -103,7 +103,7 @@ namespace DW2ModLauncher.Tests
         public void TheFactsOfASideAndTheArgumentCountAreReadable()
         {
             ModInfo a = Mod("A"), b = Mod("B");
-            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("postfix", "changes-result") };
+            Dictionary<string, HookManifest> files = new Dictionary<string, HookManifest> { ["A"] = Declares("prefix", "skips-original"), ["B"] = Declares("prefix", "changes-args") };
             HookAnalysis analysis = Run(new List<ModInfo> { a, b }, files);
             Assert.StartsWith("prefix | skips-original | prio 400", Assert.Single(HookReview.PatchLines(analysis, Target, a)));
             Assert.Equal(1, HookReview.ArgumentCount(Target));
