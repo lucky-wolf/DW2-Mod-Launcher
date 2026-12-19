@@ -19,7 +19,7 @@
         <RowDefinition Height="Auto" SharedSizeGroup="Toolbar" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" SharedSizeGroup="Filter" />
       </Grid.RowDefinitions>
       <Grid Name="ToolbarGrid" Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
         <Button Grid.Column="5" Classes="accent" HorizontalAlignment="Center" IsVisible="{Binding CatalogEnabled}" Command="{Binding BrowseCatalogCommand}" Padding="10,6" ToolTip.Tip="{Binding L[CatalogBrowseTooltip]}">
@@ -81,6 +81,7 @@
               <!-- Use it -->
               <MenuItem Header="{Binding L[ModSettings]}" Command="{Binding ModSettingsCommand}" />
               <MenuItem Header="{Binding L[OpenDocs]}" Command="{Binding OpenDocsCommand}" />
+              <MenuItem Header="{Binding L[OpenGuide]}" Command="{Binding OpenGuideCommand}" IsVisible="{Binding SelectedHasGuide}" />
               <MenuItem Header="{Binding L[SteamPage]}" Command="{Binding OpenSteamPageCommand}" IsVisible="{Binding SelectedHasSteamPage}" />
               <Separator />
               <!-- Inspect -->
@@ -89,6 +90,7 @@
               <!-- Steam subscription (Workshop downloads only) -->
               <Separator IsVisible="{Binding SelectedIsWorkshop}" />
               <MenuItem Header="{Binding L[CheckUpdates]}" Command="{Binding CheckUpdatesCommand}" IsVisible="{Binding SelectedIsWorkshop}" />
+              <MenuItem Header="{Binding L[ForceUpdate]}" Command="{Binding ForceUpdateCommand}" IsVisible="{Binding SelectedIsWorkshop}" ToolTip.Tip="{Binding L[ForceUpdateTooltip]}" />
               <MenuItem Header="{Binding L[Unsubscribe]}" Command="{Binding UnsubscribeCommand}" IsVisible="{Binding SelectedIsWorkshop}" ToolTip.Tip="{Binding L[UnsubscribeTooltip]}" />
               <!-- Removing a local mod (a catalog download or your own), the counterpart of Unsubscribe -->
               <Separator IsVisible="{Binding SelectedIsLocal}" />
@@ -96,11 +98,13 @@
               <!-- Mod author commands (your own local mods only), straight in the menu -->
               <Separator IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[EditProperties]}" Command="{Binding EditPropertiesCommand}" IsVisible="{Binding SelectedIsOwn}" />
-              <MenuItem Header="{Binding L[AddTranslation]}" Command="{Binding AddTranslationCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[AddTranslation]}" Command="{Binding AddTranslationCommand}" />
+              <MenuItem Header="{Binding L[AddToTranslation]}" Command="{Binding AddToTranslationCommand}" />
               <MenuItem Header="{Binding L[RenameMod]}" Command="{Binding RenameModCommand}" IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[NewIdentity]}" Command="{Binding NewIdentityCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[NewIdentityTooltip]}" />
               <Separator IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[PublishMenu]}" Command="{Binding PublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[RepublishMenu]}" Command="{Binding RepublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[MarkUpToDate]}" Command="{Binding MarkUpToDateCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[MarkUpToDateTooltip]}" />
             </ContextMenu>
           </ListBox.ContextMenu>
@@ -128,12 +132,14 @@
                     <Path IsVisible="{Binding IsNoCode}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{StaticResource Dw2GreenLight}" ToolTip.Tip="{Binding NoCodeTip}" Data="M12,1 L3,5 V11 C3,16.55 6.84,21.74 12,23 C17.16,21.74 21,16.55 21,11 V5 Z M7.2,12.4 L10,15.2 L16.8,8.4" />
                   </Panel>
                 </StackPanel>
-                <StackPanel views:ColumnRowPanel.ColumnId="name" Classes="dim" Orientation="Horizontal" Spacing="8" Margin="4,0">
-                  <Image Source="{Binding Thumbnail}" Width="72" Height="48" Stretch="Uniform" />
-                  <TextBlock Classes="health" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- The name column: the picture, then the name with its marks right after it. The name is trimmed with an ellipsis only as far as needed to keep the marks in view (NameMarksPanel), instead of running into the Source column. -->
+                <Grid views:ColumnRowPanel.ColumnId="name" Classes="dim" ColumnDefinitions="Auto,*" Margin="4,0">
+                  <Image Grid.Column="0" Source="{Binding Thumbnail}" Width="72" Height="48" Stretch="Uniform" />
+                  <views:NameMarksPanel Grid.Column="1">
+                  <TextBlock Margin="8,0,0,0" Classes="health" Classes.updated="{Binding IsNew}" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <!-- The first dot is the Steam Workshop state, the second the GitHub state; each shows only when its channel is on in Settings. -->
                   <!-- Stacked: Steam above, GitHub below. An absent dot takes no room, so a lone one is centered. -->
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" Margin="0,0,0,4">
+                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0" Margin="8,0,0,4">
                     <Panel HorizontalAlignment="Center">
                       <TextBlock Text="●" FontSize="11" LineHeight="12" Foreground="{StaticResource Dw2Gold}" IsVisible="{Binding SteamDotChanged}" ToolTip.Tip="{Binding SteamDotTip}" />
                       <TextBlock Text="●" FontSize="11" LineHeight="12" Foreground="{StaticResource Dw2Green}" IsVisible="{Binding SteamDotCurrent}" ToolTip.Tip="{Binding SteamDotTip}" />
@@ -148,8 +154,11 @@
                     </Panel>
                   </StackPanel>
                   <!-- How many lines the mod's changelog holds under Unreleased. -->
-                  <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding UnreleasedCountText}" IsVisible="{Binding HasUnreleasedCount}" />
-                </StackPanel>
+                  <TextBlock Margin="8,0,0,0" Classes="muted" VerticalAlignment="Center" Text="{Binding UnreleasedCountText}" IsVisible="{Binding HasUnreleasedCount}" />
+                  <!-- Compatibility questions still open on this mod: open Edit Properties or Publish to see and settle them. Material Design Icons, Apache-2.0: warning -->
+                  <PathIcon Margin="8,0,0,0" IsVisible="{Binding HasCompatIssue}" Width="14" Height="14" VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding CompatIssueTip}" Data="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
+                  </views:NameMarksPanel>
+                </Grid>
                 <StackPanel views:ColumnRowPanel.ColumnId="source" Classes="dim" Margin="6,0" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Classes="health" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />
@@ -180,7 +189,7 @@
       </Grid>
 
       <!-- Filter: under the list, out of the way. -->
-      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="0,10,0,0">
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
         <TextBox Name="FilterBox" Grid.Column="0" Text="{Binding FilterText}" Watermark="{Binding L[FilterModsPlaceholder]}">
           <TextBox.InnerRightContent>
             <Button Name="ClearFilterButton" IsVisible="{Binding HasFilterText}" Command="{Binding ClearFilterCommand}" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,2,0" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="{Binding L[ClearFilterTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0">
@@ -189,8 +198,10 @@
             </Button>
           </TextBox.InnerRightContent>
         </TextBox>
-        <CheckBox Grid.Column="1" Margin="14,0,0,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding L[LocalModsOnly]}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="2" Margin="14,0,0,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding L[ModifiedModsOnly]}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="1" Margin="14,0,0,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding LocalFilterLabel}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="2" Margin="14,0,0,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding ModifiedFilterLabel}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="3" Margin="14,0,0,0" IsChecked="{Binding NewModsOnly}" Content="{Binding NewFilterLabel}" ToolTip.Tip="{Binding L[NewModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Grid.Column="4" Margin="14,0,0,0" IsChecked="{Binding OwnModsOnly}" Content="{Binding OwnFilterLabel}" ToolTip.Tip="{Binding L[OwnModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
       </Grid>
     </Grid>
 
@@ -208,6 +219,8 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" SharedSizeGroup="Toolbar" />
         <RowDefinition Height="*" />
+        <!-- Empty: as tall as the filter row under the list, so the pane ends level with the list. -->
+        <RowDefinition Height="Auto" SharedSizeGroup="Filter" />
       </Grid.RowDefinitions>
     <Border Name="DetailsPane" Grid.Row="1" Background="{StaticResource Dw2PanelAlt}" BorderBrush="{StaticResource Dw2Blue}" BorderThickness="1" Padding="14">
       <Panel>
@@ -216,7 +229,8 @@
       <!-- The whole pane scrolls, so however much sits above the description it can always be reached. -->
       <ScrollViewer IsVisible="{Binding HasSelection}" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="0,0,10,0">
-        <Border Name="PreviewBorder" Background="{StaticResource Dw2Void}" Height="240">
+        <!-- Just the picture: as wide as the pane, as tall as its own proportions make it (at most 420, then it shrinks to fit), no backdrop. -->
+        <Border Name="PreviewBorder" MaxHeight="420">
           <Image Source="{Binding Preview}" Stretch="Uniform" Cursor="Hand" />
         </Border>
         <TextBlock Classes="subheading" Margin="0,14,0,8" TextTrimming="CharacterEllipsis" Text="{Binding DetailTitle}" />
@@ -226,6 +240,11 @@
           <SelectableTextBlock Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailSource}" />
           <SelectableTextBlock IsVisible="{Binding HasPublishState}" Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailPublishState}" ToolTip.Tip="{Binding DetailPublishTip}" />
           <SelectableTextBlock IsVisible="{Binding HasVisibility}" Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailVisibility}" />
+          <!-- A newer version of this Workshop mod is on Steam: the same action as Force Steam update in the right-click menu. -->
+          <StackPanel IsVisible="{Binding HasSteamUpdate}" Orientation="Horizontal" Spacing="8">
+            <TextBlock VerticalAlignment="Center" Foreground="{StaticResource Dw2Muted}" Text="{Binding L[SteamUpdateLine]}" />
+            <Button Content="{Binding L[ForceUpdateButton]}" Command="{Binding ForceUpdateCommand}" Padding="10,2" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding L[ForceUpdateTooltip]}" />
+          </StackPanel>
         </StackPanel>
         <StackPanel>
           <Border DataContext="{Binding ConflictCallout}" IsVisible="{Binding IsVisible}" ToolTip.Tip="{Binding Tip}" Classes="problems" Classes.conflict="{Binding IsConflict}" Padding="10,4" Margin="0,0,0,8">
@@ -288,6 +307,7 @@
           </ItemsControl>
         </Expander>
         <Border Height="1" Background="{StaticResource Dw2Blue}" Margin="0,0,0,10" />
+        <views:BbCodeView Name="DescriptionView" Text="{Binding DetailDescription}" QuoteByFormat="{Binding L[DescriptionQuoteBy]}" CopyLinkText="{Binding L[CopyLinkAddress]}" CopyText="{Binding L[CopySelectedText]}" />
         <SelectableTextBlock TextWrapping="Wrap" Foreground="{StaticResource Dw2Muted}" Text="{Binding DetailText}" />
       </StackPanel>
       </ScrollViewer>

@@ -273,6 +273,20 @@ namespace DW2ModLauncher.Core.Services
             return target + " | " + sides[0] + " | " + sides[1];
         }
 
+        /// <summary>
+        /// Takes the cautions out of an analysis for a player who is not a mod author: they are about how two mods layer their changes on one game method, which
+        /// only an author can look into, and Harmony chains them without trouble in the usual case. Real conflicts stay. The pairs become Info, so they count
+        /// nowhere (health column, bars, notes) and the full report still lists the target as shared.
+        /// </summary>
+        public static void HideCautions(HookAnalysis analysis)
+        {
+            foreach (HookOverlap overlap in analysis.Overlaps)
+            {
+                foreach (HookPair pair in overlap.Pairs.Where(p => p.Severity == HookSeverity.Caution)) pair.Severity = HookSeverity.Info;
+                overlap.Severity = overlap.Pairs.Max(p => p.Severity);
+            }
+        }
+
         /// <summary>Sets each mod's code-overlap counters and notes from the analysis (cleared first), for the health column and details.</summary>
         public static void Apply(IEnumerable<ModInfo> allMods, HookAnalysis analysis, Func<string, string> t)
         {
@@ -371,8 +385,10 @@ namespace DW2ModLauncher.Core.Services
                 {
                     HookSeverity s = HookSeverity.Info;
                     // A postfix that only observes still runs when another mod's prefix skips the original, so it loses nothing to that skip.
-                    bool PostfixObserver(HookParticipant p) => p.Effect == HookEffects.Observes && string.Equals(p.Kind, "postfix", StringComparison.OrdinalIgnoreCase);
-                    if ((pa.Effect == HookEffects.SkipsOriginal && PostfixObserver(pb)) || (pb.Effect == HookEffects.SkipsOriginal && PostfixObserver(pa))) s = HookSeverity.Info;
+                    // Harmony runs every postfix and finalizer after a prefix has skipped the original, so a skipper never starves one: the postfix just sees the
+                    // skipper's result in place of the game's. That holds whether the postfix only observes or also changes the result.
+                    bool Follows(HookParticipant p) => string.Equals(p.Kind, "postfix", StringComparison.OrdinalIgnoreCase) || string.Equals(p.Kind, "finalizer", StringComparison.OrdinalIgnoreCase);
+                    if ((pa.Effect == HookEffects.SkipsOriginal && Follows(pb)) || (pb.Effect == HookEffects.SkipsOriginal && Follows(pa))) s = HookSeverity.Info;
                     else if (pa.Effect == HookEffects.SkipsOriginal || pb.Effect == HookEffects.SkipsOriginal) s = HookSeverity.Conflict;
                     else if (pa.Effect != HookEffects.Observes && pb.Effect != HookEffects.Observes) s = HookSeverity.Caution;
                     if (s > HookSeverity.Info && Coordinated(pa, pb, modA, modB, enabled)) s--;

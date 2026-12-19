@@ -26,6 +26,8 @@ namespace DW2ModLauncher.Core.Services.Publishing
         public List<SteamItemStatus> Items { get; set; }
         /// <summary>For "unsubscribe": null when Steam accepted it, otherwise why not.</summary>
         public string UnsubscribeError { get; set; }
+        /// <summary>For "download" and "resubscribe": null when it worked, otherwise why not.</summary>
+        public string RefreshError { get; set; }
     }
 
     /// <summary>
@@ -73,6 +75,12 @@ namespace DW2ModLauncher.Core.Services.Publishing
                     case "unsubscribe":
                         reply.UnsubscribeError = publisher.Unsubscribe(call.WorkshopId);
                         break;
+                    case "download":
+                        reply.RefreshError = publisher.DownloadNow(call.WorkshopId);
+                        break;
+                    case "resubscribe":
+                        reply.RefreshError = publisher.Resubscribe(call.WorkshopId);
+                        break;
                     default:
                         throw new InvalidOperationException("Unknown Steam worker operation: " + call.Op);
                 }
@@ -82,6 +90,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 Logger.LogException("Steam worker", ex);
                 reply.Publish = new ModPublishResult { ErrorMessage = ex.Message };
                 reply.UnsubscribeError = ex.Message;
+                reply.RefreshError = ex.Message;
                 reply.Items = new List<SteamItemStatus>();
             }
             output.WriteLine(ResultPrefix + JsonSerializer.Serialize(reply));

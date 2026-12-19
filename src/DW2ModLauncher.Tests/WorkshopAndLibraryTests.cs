@@ -139,6 +139,17 @@ namespace DW2ModLauncher.Tests
             Assert.True(settings.SelectedMods[mod.Key]);
         }
 
+        [Fact]
+        public void SetEnabled_FailedWrite_RecordsNothing()
+        {
+            LauncherSettings settings = new LauncherSettings { ManagedModsRoot = Path.Combine(dir, "nope") };
+            ModInfo mod = Mod("a");
+
+            Assert.Equal(SetEnabledOutcome.NoModsFolder, ModLibrary.SetEnabled(mod, true, settings, new ModOrderState()).Outcome);
+
+            Assert.False(settings.SelectedMods.ContainsKey(mod.Key));
+        }
+
         // ---- launch
 
         [Fact]

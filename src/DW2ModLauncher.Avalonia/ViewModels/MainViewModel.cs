@@ -49,6 +49,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool populating;
         private string detailTitle = "";
         private string detailText = "";
+        private string detailDescription = "";
         private string detailVersion = "";
         private string detailSource = "";
         private string detailWorkshopId = "";
@@ -135,19 +136,23 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CopyBugSummaryCommand = new RelayCommand(CopyBugSummaryAsync);
             CreateBugReportCommand = new RelayCommand(CreateBugReportAsync);
             OpenSteamPageCommand = new RelayCommand(OpenSteamPage, () => SteamPageId(selectedRow) != null);
+            OpenGuideCommand = new RelayCommand(OpenGuide, () => selectedRow != null && selectedRow.Mod.DocsUrl != null);
             OpenDocsCommand = new RelayCommand(OpenDocsAsync, () => selectedRow != null && selectedRow.Mod.IncludedDocuments != null && selectedRow.Mod.IncludedDocuments.Count > 0);
             ModSettingsCommand = new RelayCommand(OpenModSettingsAsync, () => SelectedRows.Count <= 1 && HasModSettings(selectedRow));
-            PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 || !selectedRow.Mod.IsWorkshop));
-            EditPropertiesCommand = new RelayCommand(() => EditPropertiesAsync(selectedRow.Mod), () => selectedRow != null && SelectedRows.Count <= 1 && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
+            PublishCommand = new RelayCommand(PublishAsync, () => selectedRow != null && !publishRunning && (SelectedRows.Count > 1 ? SelectedRows.All(r => IsOwnLocal(r.Mod)) : (IsOwnLocal(selectedRow.Mod) && !selectedRow.Mod.NeverPublish)));
+            RepublishCommand = new RelayCommand(RepublishAsync, () => selectedRow != null && !publishRunning && SelectedRows.All(r => IsOwnLocal(r.Mod) && !r.Mod.NeverPublish && PublishedAnywhere(r.Mod)));
+            EditPropertiesCommand = new RelayCommand(() => EditPropertiesAsync(selectedRow.Mod), () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
             MarkUpToDateCommand = new RelayCommand(MarkUpToDateAsync, () => selectedRow != null && SelectedRows.Any(r => MarkChannels(r.Mod) != PublishChannels.None));
             CheckLauncherUpdateCommand = new RelayCommand(() => CheckForLauncherUpdateAsync(true));
             CheckUpdatesCommand = new RelayCommand(() => BeginWorkshopUpdateCheck(true), () => !updateCheckRunning && workshopMods.Count > 0);
-            CreateModCommand = new RelayCommand(CreateModAsync, () => SelectedRows.Count <= 1);
+            CreateModCommand = new RelayCommand(() => CreateModAsync());
             DeleteModCommand = new RelayCommand(DeleteModAsync, () => selectedRow != null && SelectedRows.Any(r => LocalModManager.CanDelete(r.Mod, settings.ManagedModsRoot)));
+            ForceUpdateCommand = new RelayCommand(ForceWorkshopUpdateAsync, () => selectedRow != null && SelectedRows.Count <= 1 && SteamEnabled && selectedRow.Mod.IsWorkshop && SteamPageId(selectedRow) != null && !IsGameRunning && !steamRefreshRunning && !unsubscribeRunning);
             UnsubscribeCommand = new RelayCommand(UnsubscribeAsync, () => selectedRow != null && SelectedRows.Count <= 1 && SteamEnabled && selectedRow.Mod.IsWorkshop && SteamPageId(selectedRow) != null && !IsGameRunning && !unsubscribeRunning);
-            AddTranslationCommand = new RelayCommand(AddTranslationAsync, () => selectedRow != null && SelectedRows.Count <= 1 && !selectedRow.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(selectedRow.Mod.ModJsonPath));
-            RenameModCommand = new RelayCommand(RenameModAsync, () => selectedRow != null && SelectedRows.Count <= 1 && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
-            NewIdentityCommand = new RelayCommand(NewIdentityAsync, () => selectedRow != null && SelectedRows.Count <= 1 && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
+            AddTranslationCommand = new RelayCommand(() => CreateModAsync(selectedRow.Mod), () => CanTranslate());
+            AddToTranslationCommand = new RelayCommand(AddToTranslationAsync, () => CanTranslate());
+            RenameModCommand = new RelayCommand(RenameModAsync, () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
+            NewIdentityCommand = new RelayCommand(NewIdentityAsync, () => selectedRow != null && SelectedRows.Count <= 1 && IsOwnLocal(selectedRow.Mod) && LocalModManager.CanRename(selectedRow.Mod, settings.ManagedModsRoot));
 
             Mods.CollectionChanged += delegate { if (!populating) SyncVisibleMods(); };
             PathDetector.Detect(settings, false);
@@ -265,7 +270,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (gameState == GameState.Idle && LaunchMode == LaunchMode.Continue)
                 {
-                    string save = SaveGames.LatestName(settings.GameRoot);
+                    string save = SaveGames.LatestName(SaveFolder());
                     return save == null ? T("PlayContinueNoSave") : T("PlayContinueTooltip", ("Save", save));
                 }
                 return T(gameState == GameState.Launching ? "LaunchingButton" : gameState == GameState.Running ? "StopTooltip" : LaunchMode == LaunchMode.NewGame ? "PlayNewGameTooltip" : "PlayTooltip");
@@ -300,10 +305,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Raise(nameof(IsLaunching));
             Raise(nameof(IsGameRunning));
             Raise(nameof(IsGameIdle));
+            Raise(nameof(HasNewPlaySubtitle));
             Raise(nameof(PlayLabel));
             Raise(nameof(PlayTooltip));
             PlayCommand.RaiseCanExecuteChanged();
             UnsubscribeCommand.RaiseCanExecuteChanged();
+            ForceUpdateCommand.RaiseCanExecuteChanged();
         }
 
         /// <summary>Polls for the game process (off the UI thread) and moves the Play button between its states.</summary>
@@ -315,10 +322,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 bool running = await Task.Run(() => GameProcess.IsRunning(settings.GameRoot));
                 if (running && gameState == GameState.Launching && DateTime.UtcNow - launchStartedUtc < LaunchMinimum) return;
-                if (running) SetGameState(GameState.Running);
+                if (running)
+                {
+                    bool starting = gameState != GameState.Running;
+                    SetGameState(GameState.Running);
+                    if (starting) SnapshotPlayedVersions();
+                }
                 else if (gameState == GameState.Running)
                 {
                     SetGameState(GameState.Idle);
+                    CommitPlayedVersions();
                     RefreshAfterGame();
                 }
                 else if (gameState == GameState.Launching && DateTime.UtcNow - launchStartedUtc > LaunchTimeout)
@@ -326,6 +339,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     SetGameState(GameState.Idle);
                     SetStatus(T("GameLaunchTimedOut"));
                 }
+                else if (gameState == GameState.Idle) CommitPlayedVersions(); // the game ended while the launcher was closed
             }
             finally { watching = false; }
         }
@@ -363,7 +377,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// </summary>
         private void RescanIfPending()
         {
-            if (!rescanPending || gameState != GameState.Idle || DragActive || Dialogs.IsDialogOpen) return;
+            if (!rescanPending || gameState != GameState.Idle || DragActive || Dialogs.IsDialogOpen || steamRefreshRunning) return;
             rescanPending = false;
             Logger.Log("ModFolderWatcher", "Mod folders changed; rescanning.");
             RefreshAfterGame();
@@ -375,19 +389,36 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             Refresh();
             var _ = RefreshSteamStatusAsync();
+            if (catalogRecheckPending && gameState == GameState.Idle)
+            {
+                catalogRecheckPending = false;
+                var catalogCheck = BeginCatalogUpdateCheckAsync();
+            }
         }
         public RelayCommand OpenSelectedFolderCommand { get; }
         public RelayCommand OpenSteamPageCommand { get; }
         public RelayCommand OpenDocsCommand { get; }
+        public RelayCommand OpenGuideCommand { get; }
         public RelayCommand CheckUpdatesCommand { get; }
         public RelayCommand ModSettingsCommand { get; }
         public RelayCommand PublishCommand { get; }
+        public RelayCommand RepublishCommand { get; }
+
+        /// <summary>Whether something of this mod is out there to replace: a Steam item, or a recorded GitHub release.</summary>
+        private static bool PublishedAnywhere(ModInfo mod)
+        {
+            return !string.IsNullOrWhiteSpace(mod.WorkshopId) || mod.GitHubStatus == PublishStatus.Current || mod.GitHubStatus == PublishStatus.Changed;
+        }
         public RelayCommand EditPropertiesCommand { get; }
         public RelayCommand CreateModCommand { get; }
         public RelayCommand DeleteModCommand { get; }
         public RelayCommand UnsubscribeCommand { get; }
+        public RelayCommand ForceUpdateCommand { get; }
+        /// <summary>A forced Workshop update is running: the mod may leave its folder for a while, so scans neither prune it from mods.json nor rescan on their own.</summary>
+        private bool steamRefreshRunning;
         private bool unsubscribeRunning;
         public RelayCommand AddTranslationCommand { get; }
+        public RelayCommand AddToTranslationCommand { get; }
         public RelayCommand RenameModCommand { get; }
         public RelayCommand NewIdentityCommand { get; }
         public RelayCommand MarkUpToDateCommand { get; }
@@ -404,16 +435,20 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Raise(nameof(SelectedIsLocal));
                 Raise(nameof(SelectedIsOwn));
                 Raise(nameof(SelectedHasSteamPage));
+                Raise(nameof(SelectedHasGuide));
                 ShowDetails();
                 OpenSelectedFolderCommand.RaiseCanExecuteChanged();
                 OpenSteamPageCommand.RaiseCanExecuteChanged();
                 OpenDocsCommand.RaiseCanExecuteChanged();
+                OpenGuideCommand.RaiseCanExecuteChanged();
                 ModSettingsCommand.RaiseCanExecuteChanged();
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
                 EditPropertiesCommand.RaiseCanExecuteChanged();
                 DeleteModCommand.RaiseCanExecuteChanged();
                 UnsubscribeCommand.RaiseCanExecuteChanged();
+                ForceUpdateCommand.RaiseCanExecuteChanged();
                 AddTranslationCommand.RaiseCanExecuteChanged();
+                AddToTranslationCommand.RaiseCanExecuteChanged();
                 RenameModCommand.RaiseCanExecuteChanged();
                 NewIdentityCommand.RaiseCanExecuteChanged();
             }
@@ -437,6 +472,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
 
         public string DetailTitle { get { return detailTitle; } private set { Set(ref detailTitle, value); } }
+        /// <summary>The mod's description as written (BBCode), drawn by the BBCode view above <see cref="DetailText"/>.</summary>
+        public string DetailDescription { get { return detailDescription; } private set { Set(ref detailDescription, value); } }
         public string DetailText { get { return detailText; } private set { Set(ref detailText, value); } }
         public string DetailVersion { get { return detailVersion; } private set { if (Set(ref detailVersion, value)) Raise(nameof(HasVersion)); } }
         public bool HasVersion { get { return !string.IsNullOrEmpty(detailVersion); } }
@@ -496,8 +533,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public Bitmap Preview { get { return preview; } private set { Set(ref preview, value); } }
         public bool HasSelection { get { return selectedRow != null; } }
         /// <summary>Update checks only apply to Steam Workshop items, so the context menu offers them for those alone.</summary>
+        public bool SelectedHasGuide { get { return selectedRow?.Mod.DocsUrl != null; } }
         public bool SelectedHasSteamPage { get { return SteamPageId(selectedRow) != null; } }
         public bool SelectedIsWorkshop { get { return selectedRow != null && selectedRow.Mod.IsWorkshop; } }
+        /// <summary>The selected Workshop mod has a newer version on Steam than the files installed: the details header says so, with a Force update button.</summary>
+        public bool HasSteamUpdate { get { return SteamEnabled && selectedRow != null && selectedRow.Mod.IsWorkshop && selectedRow.Mod.UpdateState == "update"; } }
         /// <summary>The authoring actions (properties, publish, translate, rename, delete) only apply to mods that are not Workshop downloads.</summary>
         public bool SelectedIsLocal { get { return selectedRow != null && !selectedRow.Mod.IsWorkshop; } }
         /// <summary>A local mod that is the player's own: it names no author yet, or names the player's Author setting. A local mod by someone else (a catalog download) can only be removed.</summary>
@@ -516,6 +556,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>Whether the Mods list shows the Browse Mod Catalog button (a setting).</summary>
         public bool CatalogEnabled { get { return settings.CatalogEnabled; } }
         public void CatalogSettingChanged() { Raise(nameof(CatalogEnabled)); }
+        /// <summary>The player makes mods (Settings, or found from their local mods): the code-hook cautions are shown too, not only the conflicts.</summary>
+        public bool IsModAuthor { get { return ModAuthorMode.IsOn(settings, AllMods); } }
+        /// <summary>What <see cref="IsModAuthor"/> would be without a choice made in Settings.</summary>
+        public bool DetectedModAuthor { get { return ModAuthorMode.Detect(settings, AllMods); } }
+        /// <summary>The author mode or the author name changed: grade the code overlaps again and redraw the list's health.</summary>
+        public void AuthorModeChanged()
+        {
+            AnalyzeHooks();
+            RefreshRowStates();
+        }
         public LauncherSettingsStore SettingsStore { get { return settingsStore; } }
         /// <summary>DW2's own named profiles, next to mods.json.</summary>
         public GameProfileStore GameProfiles { get { return new GameProfileStore(Path.GetDirectoryName(ModsJsonPath() ?? "")); } }
@@ -633,6 +683,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public void WindowShown()
         {
             windowShown = true;
+            StartCatalogRecheck();
             if (settingsStore.LoadError != null) AddProblem(settingsStore.LoadError);
             if (UserDataRoot.MigrationError != null) AddProblem(UserDataRoot.MigrationError);
             ReportProblems();
@@ -650,6 +701,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             NormalizeSettings();
             modOrder = ModOrderStore.Read(ModsJsonPath());
+            if (!modOrder.FileFound && !modOrder.ReadFailed) Logger.Log("Load order", "No mods.json at " + (ModsJsonPath() ?? "(no mods folder set)") + ": no mod is enabled.");
             Dictionary<string, ModInfo> workshopState = ModLibrary.IndexWorkshopById(workshopMods);
             try { managedMods = ModScanner.ScanMods(settings.ManagedModsRoot, false, key => T(key)) ?? new List<ModInfo>(); }
             catch (Exception ex)
@@ -675,7 +727,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach (string problem in identityProblems) AddProblem(problem);
             if (identityChanged) SaveSettings();
             // after the renames above, so a renamed local mod keeps its entry; entries of mods that are not installed go from mods.json and every profile
-            if (ModsJsonPath() != null)
+            // not while a forced Workshop update has the mod out of its folder: its entry (enabled, load order) must survive
+            if (ModsJsonPath() != null && !steamRefreshRunning)
             {
                 MissingModReferences.Result missingMods = MissingModReferences.Prune(new GameProfileStore(Path.GetDirectoryName(ModsJsonPath())), modOrder, ModsJsonPath(),
                     settings.ManagedModsRoot, settings.EffectiveWorkshopRoot, settings.GameRoot);
@@ -1032,6 +1085,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach ((ModInfo mod, int claims) in migrated.Written) Logger.Log("Hook claims", (mod.DisplayName ?? mod.Id) + ": " + claims + " hook claims made from its Compatible with entries");
             HookAnalysis = HookOverlapAnalyzer.Analyze(OrderedEnabledMods(), observed, HookFiles.SettingIsOn, new HashSet<string>(settings.AcknowledgedHooks ?? new List<string>()), key => T(key),
                 notEnabled: AllMods.Where(m => !IsSelected(m)));
+            // a player who makes no mods sees real conflicts only; the cautions are for an author to look into
+            if (!IsModAuthor) HookOverlapAnalyzer.HideCautions(HookAnalysis);
             HookOverlapAnalyzer.Apply(AllMods, HookAnalysis, key => T(key));
             // an unreadable hooks file is an error to show; stale data and overlaps are shown on the mods
             foreach (HookNote note in HookAnalysis.Notes.Where(n => n.Error)) AddProblem(note.Text);
@@ -1087,7 +1142,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach (ModInfo mod in scanned)
             {
                 if (reused.Any(r => r.Mod == mod)) continue;
-                Mods.Add(new ModRowViewModel(mod, RelayCommand.WithParameter(row => { var _ = ToggleAsync((ModRowViewModel)row); }), settings.ManagedModsRoot) { Strings = key => T(key), SteamOn = () => SteamEnabled, GitHubOn = () => settings.PublishToGitHub, TrustCheck = IsTrusted });
+                Mods.Add(new ModRowViewModel(mod, RelayCommand.WithParameter(row => { var _ = ToggleAsync((ModRowViewModel)row); }), settings.ManagedModsRoot) { Strings = key => T(key), SteamOn = () => SteamEnabled, GitHubOn = () => settings.PublishToGitHub, AuthorName = () => settings.AuthorName, TrustCheck = IsTrusted, FromCatalog = mod => CatalogInstalls.IsFromCatalog(settings.CatalogInstalls, mod) });
             }
             populating = false;
             RefreshRowStates();
@@ -1118,8 +1173,78 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
 
         /// <summary>Recomputes enabled / health / load-order for the existing rows without rebuilding the list (keeps scroll position).</summary>
+        private static string PlayedKey(ModInfo mod) { return !string.IsNullOrEmpty(mod.Uid) ? mod.Uid : mod.Id; }
+
+        /// <summary>The game is running: note the version of every enabled mod it started with. They count as played only when the game exits (<see cref="CommitPlayedVersions"/>).</summary>
+        private void SnapshotPlayedVersions()
+        {
+            Dictionary<string, string> pending = new Dictionary<string, string>();
+            foreach (ModRowViewModel row in Mods)
+            {
+                string key = PlayedKey(row.Mod);
+                if (row.Enabled && !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version)) pending[key] = row.Mod.Version;
+            }
+            settings.PendingPlayedVersions = pending;
+            SaveSettings();
+        }
+
+        /// <summary>The game has exited: the versions it started with are now the ones it has run with, so those mods stop being new.</summary>
+        private void CommitPlayedVersions()
+        {
+            if (settings.PendingPlayedVersions == null || settings.PendingPlayedVersions.Count == 0) return;
+            settings.PlayedVersions ??= new Dictionary<string, string>();
+            foreach (KeyValuePair<string, string> played in settings.PendingPlayedVersions) settings.PlayedVersions[played.Key] = played.Value;
+            settings.PendingPlayedVersions = null;
+            SaveSettings();
+            MarkUpdatedRows();
+        }
+
+        /// <summary>Sets each row's updated flag: it has a played version on record and that is not its version now. The first time, every mod's current version is taken as played.</summary>
+        private void MarkUpdatedRows()
+        {
+            if (settings.PlayedVersions == null)
+            {
+                settings.PlayedVersions = new Dictionary<string, string>();
+                foreach (ModRowViewModel row in Mods)
+                {
+                    string key = PlayedKey(row.Mod);
+                    if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version)) settings.PlayedVersions[key] = row.Mod.Version;
+                }
+                SaveSettings();
+            }
+            foreach (ModRowViewModel row in Mods)
+            {
+                string key = PlayedKey(row.Mod);
+                // New means a published version the player has not run: never run at all, or run with a different version.
+                // The author's own mods never count as updated: their version moves with every build of work in progress, and publishing is no news to them.
+                row.UpdatedSincePlayed = !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version) && !row.IsOwnMod
+                    && settings.PlayedVersions.TryGetValue(key, out string played) && played != row.Mod.Version;
+                row.NeverPlayed = !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(row.Mod.Version) && !settings.PlayedVersions.ContainsKey(key);
+            }
+            if (NewModsOnly && Mods.Any(r => r.IsMatch != RowMatches(r))) ApplyFilter();
+            RefreshFilterCounts();
+        }
+
+        /// <summary>The open items of an own local mod's "Compatible with" list as a tooltip, or null when there are none (or the mod is not ours to mark).</summary>
+        private string CompatIssueText(ModInfo mod)
+        {
+            if (mod.IsWorkshop || !CatalogAutoUpdate.IsOwn(mod, settings.AuthorName)) return null;
+            try
+            {
+                CompatibleListViewModel list = new CompatibleListViewModel(Dialogs, L, mod, AllMods.ToList(), HookAnalysis);
+                return list.HasCompatibleCaution ? list.CompatibleCautionTooltip : null;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Check the Compatible with list of " + (mod.DisplayName ?? mod.Id), ex);
+                return null;
+            }
+        }
+
         private void RefreshRowStates()
         {
+            Raise(nameof(HasSteamUpdate));
+            MarkUpdatedRows();
             // mods.json can list mods that aren't installed (or aren't shown); the game skips those, so number only the ones we have.
             HashSet<string> shown = new HashSet<string>(Mods.Select(r => r.Mod.ActiveToken).Where(t => !string.IsNullOrEmpty(t)), StringComparer.OrdinalIgnoreCase);
             List<string> present = (modOrder.Order ?? new List<string>()).Where(shown.Contains).ToList();
@@ -1134,6 +1259,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 row.HealthTip = problems.Count == 0 ? null : (severity == 3 ? T("HealthConflict") : T("HealthCaution")) + "\n" + string.Join("\n", problems);
                 row.LoadOrderIndex = present.FindIndex(t => string.Equals(t, row.Mod.ActiveToken, StringComparison.OrdinalIgnoreCase));
                 row.RefreshFromMod();
+                row.CompatIssueTip = CompatIssueText(row.Mod);
             }
             Settings?.RaiseDirty();
             ShowDetails();
@@ -1186,6 +1312,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.LocalModsOnly == value) return;
                 settings.LocalModsOnly = value;
+                if (value) ClearOtherFilters(nameof(LocalModsOnly));
                 SaveSettings();
                 Raise();
                 ApplyFilter();
@@ -1201,6 +1328,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 if (settings.ModifiedModsOnly == value) return;
                 settings.ModifiedModsOnly = value;
+                if (value) ClearOtherFilters(nameof(ModifiedModsOnly));
                 SaveSettings();
                 Raise();
                 ApplyFilter();
@@ -1208,17 +1336,83 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
+        /// <summary>Show only new mods, the ones drawn in lime green: never run with the game, or not with their current version (<see cref="ModRowViewModel.IsNew"/>).</summary>
+        public bool NewModsOnly
+        {
+            get { return settings.NewModsOnly; }
+            set
+            {
+                if (settings.NewModsOnly == value) return;
+                settings.NewModsOnly = value;
+                if (value) ClearOtherFilters(nameof(NewModsOnly));
+                SaveSettings();
+                Raise();
+                ApplyFilter();
+                Raise(nameof(IsFiltering));
+            }
+        }
+
+        /// <summary>Show only the player's own mods (local mods by the Author setting, or naming no author).</summary>
+        public bool OwnModsOnly
+        {
+            get { return settings.OwnModsOnly; }
+            set
+            {
+                if (settings.OwnModsOnly == value) return;
+                settings.OwnModsOnly = value;
+                if (value) ClearOtherFilters(nameof(OwnModsOnly));
+                SaveSettings();
+                Raise();
+                ApplyFilter();
+                Raise(nameof(IsFiltering));
+            }
+        }
+
+        /// <summary>The four filter boxes act as radio buttons: ticking one clears the others (ticking it again shows every mod).</summary>
+        private void ClearOtherFilters(string keep)
+        {
+            if (keep != nameof(LocalModsOnly) && settings.LocalModsOnly) { settings.LocalModsOnly = false; Raise(nameof(LocalModsOnly)); }
+            if (keep != nameof(ModifiedModsOnly) && settings.ModifiedModsOnly) { settings.ModifiedModsOnly = false; Raise(nameof(ModifiedModsOnly)); }
+            if (keep != nameof(NewModsOnly) && settings.NewModsOnly) { settings.NewModsOnly = false; Raise(nameof(NewModsOnly)); }
+            if (keep != nameof(OwnModsOnly) && settings.OwnModsOnly) { settings.OwnModsOnly = false; Raise(nameof(OwnModsOnly)); }
+        }
+
         /// <summary>Whether any filter hides rows; dragging is off then, since a drop position among hidden rows would be ambiguous.</summary>
-        public bool IsFiltering { get { return FilterText.Trim().Length > 0 || LocalModsOnly || ModifiedModsOnly; } }
+        public bool IsFiltering { get { return FilterText.Trim().Length > 0 || LocalModsOnly || ModifiedModsOnly || NewModsOnly || OwnModsOnly; } }
+
+        private bool RowMatches(ModRowViewModel row)
+        {
+            return row.Matches(FilterText.Trim(), LocalModsOnly, ModifiedModsOnly, NewModsOnly, OwnModsOnly);
+        }
 
         private void ApplyFilter()
         {
-            string needle = FilterText.Trim();
-            foreach (ModRowViewModel row in Mods) row.IsMatch = row.Matches(needle, LocalModsOnly, ModifiedModsOnly);
+            foreach (ModRowViewModel row in Mods) row.IsMatch = RowMatches(row);
             SyncVisibleMods();
             // Rows came or went around the selection: bring it back to the middle of the list.
             if (selectedRow != null && VisibleMods.Contains(selectedRow)) RaiseReveal();
+            RefreshFilterCounts();
         }
+
+        /// <summary>How many mods each filter would show on its own (whatever else is ticked or typed), for the labels beside the filter boxes.</summary>
+        private void RefreshFilterCounts()
+        {
+            Raise(nameof(LocalFilterLabel));
+            Raise(nameof(ModifiedFilterLabel));
+            Raise(nameof(NewFilterLabel));
+            Raise(nameof(OwnFilterLabel));
+            Raise(nameof(NewPlaySubtitle));
+            Raise(nameof(HasNewPlaySubtitle));
+        }
+
+        /// <summary>The small lime line under the Play label: how many mods are new (the same count as the New filter).</summary>
+        public string NewPlaySubtitle { get { return T("NewPlaySubtitle", ("Count", Mods.Count(r => r.IsNew))); } }
+        public bool HasNewPlaySubtitle { get { return IsGameIdle && Mods.Any(r => r.IsNew); } }
+
+        public string LocalFilterLabel { get { return T("LocalFilterLabel", ("Count", Mods.Count(r => !r.Mod.IsWorkshop))); } }
+        public string ModifiedFilterLabel { get { return T("ModifiedFilterLabel", ("Count", Mods.Count(r => r.IsModified))); } }
+        public string NewFilterLabel { get { return T("NewFilterLabel", ("Count", Mods.Count(r => r.IsNew))); } }
+        public string OwnFilterLabel { get { return T("OwnFilterLabel", ("Count", Mods.Count(r => r.IsOwnMod))); } }
 
         /// <summary>Makes VisibleMods the matching rows of Mods in Mods' order, with the fewest changes (so the list keeps its place).</summary>
         private void SyncVisibleMods()
@@ -1261,6 +1455,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     return;
                 case SetEnabledOutcome.GameRunning:
                     await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher");
+                    Refresh();
+                    return;
+                case SetEnabledOutcome.NoModsFolder:
+                    await Dialogs.ShowMessageAsync(T("ModsFolderMissingForEnable", ("Folder", settings.ManagedModsRoot ?? "")), "DW2 Mod Launcher");
                     Refresh();
                     return;
                 case SetEnabledOutcome.WriteFailed:
@@ -1393,11 +1591,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private void ShowDetails()
         {
             Raise(nameof(HasSelection));
+            Raise(nameof(HasSteamUpdate));
             ModInfo mod = selectedRow == null ? null : selectedRow.Mod;
             if (mod == null)
             {
                 DetailTitle = "";
                 DetailText = "";
+                DetailDescription = "";
                 DetailVersion = "";
                 DetailSource = "";
                 DetailWorkshopId = "";
@@ -1425,6 +1625,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             int severity = selected ? ModHealth.Severity(mod, true) : ModHealth.HookSeverityIfEnabled(mod);
             DetailTitle = mod.DisplayName ?? "";
             DetailVersion = string.IsNullOrWhiteSpace(mod.Version) ? "" : T("VersionLine", ("Version", mod.Version));
+            DetailDescription = ModDetails.Description(mod);
             DetailText = ModDetails.BuildText(mod, selected, key => T(key));
             DetailSource = T("SourceLine", ("Source", ModDetails.SourceText(mod, settings.ManagedModsRoot)));
             DetailWorkshopId = SteamEnabled ? T("WorkshopIdLine", ("Id", ModDetails.WorkshopId(mod) ?? "—")) : "";
@@ -1495,6 +1696,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 row.Mod.Visibility = visibility;
                 row.RefreshPublishState();
             }
+            RefreshFilterCounts();
             if (selectedRow != null && !selectedRow.Mod.IsWorkshop && ModDetails.WorkshopId(selectedRow.Mod) == id) DetailVisibility = VisibilityLine(selectedRow.Mod);
         }
 
@@ -1561,6 +1763,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                         {
                             done.Signature = check;
                             Mods.FirstOrDefault(r => ReferenceEquals(r.Mod, done))?.RefreshPublishState();
+                            RefreshFilterCounts();
                         });
                     }
                 }
@@ -1579,7 +1782,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>A mod's publish state just changed: with the Modified filter on, rows may need to appear or go.</summary>
         private void ReapplyModifiedFilter()
         {
-            if (ModifiedModsOnly && Mods.Any(r => r.IsMatch != r.Matches(FilterText.Trim(), LocalModsOnly, true))) ApplyFilter();
+            if (ModifiedModsOnly && Mods.Any(r => r.IsMatch != RowMatches(r))) ApplyFilter();
+            RefreshFilterCounts();
         }
 
         /// <summary>
@@ -1599,6 +1803,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 mod.PreviewImage = fresh.PreviewImage;
                 mod.IncludedTools = fresh.IncludedTools;
                 mod.IncludedDocuments = fresh.IncludedDocuments;
+                mod.DocsUrl = fresh.DocsUrl;
             }
             catch (Exception ex) { Logger.LogException("Reload mod files for details", ex); }
         }
@@ -1640,9 +1845,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             catch (Exception ex) { var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher"); }
         }
 
+        /// <summary>Where the saves are: the folder an enabled save-managing mod names, else the game's own.</summary>
+        private string SaveFolder()
+        {
+            bool manages = OrderedEnabledMods().Any(m => LauncherMetaReader.Read(m)?.managesSaves == true);
+            return SaveGames.Folder(settings.GameRoot, manages, out bool _);
+        }
+
         private void OpenSaveGameFolder()
         {
-            string path = Path.Combine(settings.GameRoot, "data/SavedGames");
+            string path = SaveFolder();
             try
             {
                 if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) { var _ = Dialogs.ShowMessageAsync(T("FolderNotFound"), "DW2 Mod Launcher"); return; }
@@ -1681,6 +1893,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 "DW2 Mod Launcher " + AppVersion.Display,
                 System.Runtime.InteropServices.RuntimeInformation.OSDescription,
                 "Game folder: " + settings.GameRoot,
+                "Saves folder: " + SaveFolder(),
                 "Enabled mods (" + enabled.Count + "): " + string.Join(", ", enabled.Select(m => (m.DisplayName ?? m.Id) + (string.IsNullOrEmpty(m.Version) ? "" : " " + m.Version))),
             };
             return (logs, BugReport.Summary(header, logs, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
@@ -1710,6 +1923,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 List<BugReport.Source> files = new List<BugReport.Source>(logs);
                 string modsJson = ModsJsonPath();
                 if (File.Exists(modsJson)) files.Add(new BugReport.Source { Path = modsJson, EntryName = "Mods/" + Path.GetFileName(modsJson) });
+                if (settings.BugReportIncludesSave)
+                {
+                    FileInfo save = SaveGames.Latest(SaveFolder());
+                    if (save == null) { await Dialogs.ShowMessageAsync(T("BugReportNoSave"), "DW2 Mod Launcher"); return; }
+                    files.Add(new BugReport.Source { Path = save.FullName, EntryName = "Saves/" + save.Name });
+                }
                 string zipPath = Path.Combine(downloads, BugReport.ZipName(DateTime.Now));
                 long size = BugReport.WriteZip(zipPath, summary, files);
                 string message = T("BugReportCreated", ("Size", ByteSize.Format(size)));
@@ -1724,6 +1943,30 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 Logger.LogException("Create bug report", ex);
                 await Dialogs.ShowMessageAsync(T("BugReportFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        /// <summary>Opens a link clicked in the description.</summary>
+        public void OpenDescriptionLink(string url)
+        {
+            try { PlatformShell.Create().OpenUrl(url); }
+            catch (Exception ex)
+            {
+                Logger.LogException("Open description link " + url, ex);
+                var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher");
+            }
+        }
+
+        /// <summary>Opens the mod's online guide (dw2modlauncher.json "docsUrl") in the default browser.</summary>
+        private void OpenGuide()
+        {
+            string url = selectedRow?.Mod.DocsUrl;
+            if (url == null) return;
+            try { PlatformShell.Create().OpenUrl(url); }
+            catch (Exception ex)
+            {
+                Logger.LogException("Open mod guide", ex);
+                var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher");
             }
         }
 
@@ -1859,7 +2102,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return code.Length >= 2 && code.Length <= 3 && code.All(c => c >= 'a' && c <= 'z');
         }
 
-        /// <summary>What a translation collects text from: the base game (when IncludeBase) and/or Mods.</summary>
+        /// <summary>What a translation collects text from: the base game (when IncludeBase), or the chosen Mods.</summary>
         private sealed class TranslationSource
         {
             public bool IncludeBase;
@@ -1886,138 +2129,173 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             return candidates;
         }
 
-        /// <summary>Asks what to translate (base game only, one Mod, base plus chosen Mods, base plus every enabled Mod). Null if cancelled or nothing can be collected.</summary>
+        /// <summary>
+        /// Asks what to translate, in the order of the buttons: the base game, the selected Mod or Mods (only when something is selected), or Mods the player chooses from the list.
+        /// Only the Mods named are collected, never the base game with them. Null if cancelled or nothing can be collected.
+        /// </summary>
         private async Task<TranslationSource> ChooseTranslationSourceAsync()
         {
-            int scope = await Dialogs.ChooseAsync(T("LocalizationScopePrompt"), T("CreateModKindLocalization"),
-                new[] { T("LocalizationScopeBaseOnly"), T("LocalizationScopeMod"), T("LocalizationScopeBaseAndChosen"), T("LocalizationScopeBaseGame"), T("Cancel") },
-                new[] { T("LocalizationScopeBaseOnlyTip"), T("LocalizationScopeModTip"), T("LocalizationScopeBaseAndChosenTip"), T("LocalizationScopeBaseGameTip"), null });
-            if (scope < 0 || scope > 3) return null;
-            TranslationSource source = new TranslationSource { IncludeBase = scope != 1 };
-            if (source.IncludeBase && !Directory.Exists(Path.Combine(settings.GameRoot ?? "", "data")))
+            List<ModInfo> selection = SelectedRows.Select(r => r.Mod).Where(m => !string.IsNullOrWhiteSpace(m.ContentRoot ?? m.Folder)).ToList();
+            List<string> names = new List<string>(), tips = new List<string>();
+            List<string> kinds = new List<string>();
+            names.Add(T("LocalizationScopeBaseOnly")); tips.Add(T("LocalizationScopeBaseOnlyTip")); kinds.Add("base");
+            if (selection.Count > 0)
             {
-                await Dialogs.ShowMessageAsync(T("LocalizationNoGameData"), "DW2 Mod Launcher");
-                return null;
+                bool one = selection.Count == 1;
+                names.Add(T(one ? "LocalizationScopeThisMod" : "LocalizationScopeSelectedMods"));
+                tips.Add(T(one ? "LocalizationScopeThisModTip" : "LocalizationScopeSelectedModsTip"));
+                kinds.Add("selected");
             }
-            if (scope == 0) source.Label = T("LocalizationLabelBase");
-            if (scope == 3)
+            names.Add(T("LocalizationScopeChosen")); tips.Add(T("LocalizationScopeChosenTip")); kinds.Add("chosen");
+            names.Add(T("Cancel")); tips.Add(null);
+            int scope = await Dialogs.ChooseAsync(T("LocalizationScopePrompt"), T("CreateModKindLocalization"), names.ToArray(), tips.ToArray());
+            if (scope < 0 || scope >= kinds.Count) return null;
+            string kind = kinds[scope];
+            TranslationSource source = new TranslationSource { IncludeBase = kind == "base" };
+            if (kind == "selected")
             {
-                source.Mods = OrderedEnabledMods();
-                source.Label = T("LocalizationLabelBaseAndEnabled");
+                // text is merged in load order (a later Mod's line replaces an earlier one's)
+                source.Mods = Mods.Select(r => r.Mod).Where(selection.Contains).ToList();
+                source.Label = source.Mods.Count == 1 ? ModLabel(source.Mods[0]) : T("LocalizationLabelChosen", ("Count", source.Mods.Count));
+                return source;
             }
-            if (scope == 1 || scope == 2)
+            if (source.IncludeBase)
             {
-                List<ModInfo> candidates = TranslatableMods(out List<string> labels);
-                if (labels.Count == 0)
+                if (!Directory.Exists(Path.Combine(settings.GameRoot ?? "", "data")))
                 {
-                    await Dialogs.ShowMessageAsync(T("LocalizationNoMods"), "DW2 Mod Launcher");
+                    await Dialogs.ShowMessageAsync(T("LocalizationNoGameData"), "DW2 Mod Launcher");
                     return null;
                 }
-                if (scope == 1)
-                {
-                    string picked = await Dialogs.PickFromListAsync(T("CreateModKindLocalization"), T("LocalizationPickMod"), labels);
-                    int at = picked == null ? -1 : labels.IndexOf(picked);
-                    if (at < 0) return null;
-                    source.Mods.Add(candidates[at]);
-                    source.Label = ModLabel(candidates[at]);
-                }
-                else
-                {
-                    IList<string> picked = await Dialogs.PickManyFromListAsync(T("CreateModKindLocalization"), T("LocalizationPickMods"), labels);
-                    if (picked == null || picked.Count == 0) return null;
-                    // the list is by name, but text is merged in load order (a later Mod's line replaces an earlier one's)
-                    List<ModInfo> chosen = candidates.Where((m, i) => picked.Contains(labels[i])).ToList();
-                    source.Mods = Mods.Select(r => r.Mod).Where(chosen.Contains).ToList();
-                    source.Label = T("LocalizationLabelBaseAndChosen", ("Count", source.Mods.Count));
-                }
+                source.Label = T("LocalizationLabelBase");
+                return source;
             }
+            List<ModInfo> candidates = TranslatableMods(out List<string> labels);
+            if (labels.Count == 0)
+            {
+                await Dialogs.ShowMessageAsync(T("LocalizationNoMods"), "DW2 Mod Launcher");
+                return null;
+            }
+            IList<string> picked = await Dialogs.PickManyFromListAsync(T("CreateModKindLocalization"), T("LocalizationPickMods"), labels);
+            if (picked == null || picked.Count == 0) return null;
+            // the list is by name, but text is merged in load order (a later Mod's line replaces an earlier one's)
+            List<ModInfo> chosen = candidates.Where((m, i) => picked.Contains(labels[i])).ToList();
+            source.Mods = Mods.Select(r => r.Mod).Where(chosen.Contains).ToList();
+            source.Label = source.Mods.Count == 1 ? ModLabel(source.Mods[0]) : T("LocalizationLabelChosen", ("Count", source.Mods.Count));
             return source;
         }
 
-        /// <summary>The two-letter (or three) code the game's "_ja" text files and the Mod's language setting use. Null if cancelled.</summary>
-        private async Task<string> PromptLanguageCodeAsync(string initial)
+        /// <summary>
+        /// Asks for a new translation Mod's language and name in one dialog. Returns the language code (the two- or three-letter code the game's "_ja" text files
+        /// and the Mod's language setting use) and the name, or null if cancelled.
+        /// </summary>
+        private async Task<(string Code, string Name)?> PromptTranslationModAsync()
         {
-            string typed = await Dialogs.PromptTextAsync(T("CreateModKindLocalization"), T("LocalizationLanguagePrompt"), initial ?? "", T("OK"), T("Cancel"),
-                text => string.IsNullOrWhiteSpace(text) ? "" : T("LocalizationCodePreview", ("Code", LanguageCodeFrom(text))),
-                LocalizedLanguageChoices(), text => !IsLanguageCode(LanguageCodeFrom(text)));
-            return typed == null ? null : LanguageCodeFrom(typed);
+            string[] answer = await Dialogs.PromptTranslationModAsync(T("CreateModKindLocalization"), T("LocalizationLanguagePrompt"), LocalizedLanguageChoices(), T("CreateModPrompt"),
+                text => !IsLanguageCode(LanguageCodeFrom(text)),
+                text => T("LocalizationCodePreview", ("Code", LanguageCodeFrom(text))),
+                text => T("CreateModFolderPreview", ("Folder", LocalModManager.FolderNameFor(text))));
+            return answer == null ? ((string, string)?)null : (LanguageCodeFrom(answer[0]), answer[1]);
         }
 
         private Task<LocalizationResult> BuildTranslationAsync(string folder, TranslationSource source, string languageCode, bool keepExisting)
         {
             string gameRoot = settings.GameRoot;
-            return Task.Run(() => !source.IncludeBase && source.Mods.Count == 1
-                ? LocalizationModBuilder.Build(folder, LocalizationModBuilder.CollectModDataFiles(source.Mods[0]), LocalizationModBuilder.CollectModTextFiles(source.Mods[0]), languageCode, keepExisting)
-                : LocalizationModBuilder.Build(folder, LocalizationModBuilder.CollectDataFiles(gameRoot, source.Mods), LocalizationModBuilder.CollectTextFiles(gameRoot, source.Mods), languageCode, keepExisting));
+            return Task.Run(() => LocalizationModBuilder.Build(folder, LocalizationModBuilder.CollectDataFiles(gameRoot, source.Mods, source.IncludeBase),
+                LocalizationModBuilder.CollectTextFiles(gameRoot, source.Mods, source.IncludeBase), languageCode, keepExisting));
         }
 
-        /// <summary>Right-click a Mod, Add translation: adds the text of a chosen source to the Mod's patches and text files, leaving what it already has.</summary>
-        private async Task AddTranslationAsync()
+        /// <summary>Right-click Add translation / Add to existing translation: one Mod is selected and has a folder to take text from.</summary>
+        private bool CanTranslate()
+        {
+            return selectedRow != null && SelectedRows.Count <= 1 && !string.IsNullOrWhiteSpace(selectedRow.Mod.ContentRoot ?? selectedRow.Mod.Folder);
+        }
+
+        /// <summary>
+        /// Right-click a Mod, Add to existing translation: the clicked Mod is the source, and the player picks which of their own translation Mods
+        /// (those with a language) receives its text. What the translation already has is left alone, so translated text is never overwritten.
+        /// </summary>
+        private async Task AddToTranslationAsync()
         {
             if (selectedRow == null) return;
-            ModInfo target = selectedRow.Mod;
-            string targetName = ModLabel(target);
-            string folder = target.Folder;
-            TranslationSource source = await ChooseTranslationSourceAsync();
-            if (source == null) return;
-            string initial = LauncherMetaReader.Read(target)?.language;
-            string languageCode = await PromptLanguageCodeAsync(initial);
-            if (languageCode == null) return;
+            ModInfo source = selectedRow.Mod;
+            List<ModInfo> translations = Mods.Select(r => r.Mod).Where(m => m != source && IsOwnLocal(m) && !string.IsNullOrWhiteSpace(m.ModJsonPath)
+                && !string.IsNullOrWhiteSpace(LauncherMetaReader.Read(m)?.language)).OrderBy(ModLabel, StringComparer.CurrentCultureIgnoreCase).ToList();
+            if (translations.Count == 0)
+            {
+                await Dialogs.ShowMessageAsync(T("LocalizationNoTranslationMods"), "DW2 Mod Launcher");
+                return;
+            }
+            List<string> labels = translations.Select(m => ModLabel(m) + " (" + LauncherMetaReader.Read(m).language + ")").ToList();
+            string picked = await Dialogs.PickFromListAsync(T("AddToTranslation"), T("LocalizationPickTranslationMod", ("Mod", ModLabel(source))), labels);
+            int at = picked == null ? -1 : labels.IndexOf(picked);
+            if (at < 0) return;
+            ModInfo target = translations[at];
+            string languageCode = LauncherMetaReader.Read(target).language;
+            TranslationSource text = new TranslationSource { IncludeBase = false, Mods = new List<ModInfo> { source }, Label = ModLabel(source) };
             try
             {
-                if (string.IsNullOrWhiteSpace(initial))
-                {
-                    LauncherMetaWriter.StampLanguage(folder, Localization.CodeFor(languageCode), false);
-                    LauncherMetaWriter.StampPatchMissing(folder, "info", false); // a translation's entity may be absent because another mod replaced it
-                }
                 IsBusy = true;
                 LocalizationResult built;
-                try { built = await BuildTranslationAsync(folder, source, languageCode, true); }
+                try { built = await BuildTranslationAsync(target.Folder, text, languageCode, true); }
                 finally { IsBusy = false; }
                 if (built.Files == 0 && built.TextFiles == 0 && built.Skipped == 0)
                 {
-                    await Dialogs.ShowMessageAsync(T("LocalizationNothing", ("Target", source.Label ?? "")), "DW2 Mod Launcher");
+                    await Dialogs.ShowMessageAsync(T("LocalizationNothing", ("Target", text.Label)), "DW2 Mod Launcher");
                     return;
                 }
-                await Dialogs.ShowMessageAsync(T("LocalizationAdded", ("Mod", targetName), ("Strings", built.Strings), ("Files", built.Files), ("TextFiles", built.TextFiles), ("Skipped", built.Skipped), ("Unreadable", built.Unreadable.Count)), "DW2 Mod Launcher");
+                await Dialogs.ShowMessageAsync(T("LocalizationAdded", ("Mod", ModLabel(target)), ("Strings", built.Strings), ("Files", built.Files), ("TextFiles", built.TextFiles), ("Skipped", built.Skipped), ("Unreadable", built.Unreadable.Count)), "DW2 Mod Launcher");
                 Refresh();
             }
             catch (Exception ex)
             {
-                Logger.LogException("Add translation", ex);
+                Logger.LogException("Add to translation", ex);
                 await Dialogs.ShowMessageAsync(T("CreateModFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
             }
         }
 
-        private async Task CreateModAsync()
+        /// <summary>
+        /// Create Mod. With <paramref name="translate"/> (right-click a Mod, Add translation) the new Mod is a localization of that Mod: nothing is asked
+        /// about the kind or the source, the clicked Mod is the source and the text goes into a new Mod of its own.
+        /// </summary>
+        private async Task CreateModAsync(ModInfo translate = null)
         {
             if (string.IsNullOrWhiteSpace(settings.ManagedModsRoot))
             {
                 await Dialogs.ShowMessageAsync(T("CreateModNoFolder"), "DW2 Mod Launcher");
                 return;
             }
-            int kind = await Dialogs.ChooseAsync(T("CreateModKindPrompt"), T("CreateModTitle"),
-                new[] { T("CreateModKindEmpty"), T("CreateModKindLocalization"), T("Cancel") });
-            if (kind < 0 || kind > 1) return;
+            int kind = 1;
+            if (translate == null)
+            {
+                kind = await Dialogs.ChooseAsync(T("CreateModKindPrompt"), T("CreateModTitle"),
+                    new[] { T("CreateModKindEmpty"), T("CreateModKindLocalization"), T("Cancel") });
+                if (kind < 0 || kind > 1) return;
+            }
             bool localization = kind == 1;
 
-            // Localization: the base game, one Mod, the base with chosen Mods, or the base with every enabled Mod.
+            // Localization: the base game, or the Mods the player chooses.
             TranslationSource source = null;
-            if (localization)
+            if (translate != null) source = new TranslationSource { IncludeBase = false, Mods = new List<ModInfo> { translate }, Label = ModLabel(translate) };
+            else if (localization)
             {
                 source = await ChooseTranslationSourceAsync();
                 if (source == null) return;
             }
             string targetLabel = source?.Label;
 
-            string name = await Dialogs.PromptTextAsync(T("CreateModTitle"), T("CreateModPrompt"), "", T("OK"), T("Cancel"),
-                text => string.IsNullOrWhiteSpace(text) ? "" : T("CreateModFolderPreview", ("Folder", LocalModManager.FolderNameFor(text))));
-            if (name == null) return;
-            string languageCode = null;
+            string name, languageCode = null;
             if (localization)
             {
-                languageCode = await PromptLanguageCodeAsync(null);
-                if (languageCode == null) return;
+                (string Code, string Name)? answer = await PromptTranslationModAsync();
+                if (answer == null) return;
+                languageCode = answer.Value.Code;
+                name = answer.Value.Name;
+            }
+            else
+            {
+                name = await Dialogs.PromptTextAsync(T("CreateModTitle"), T("CreateModPrompt"), "", T("OK"), T("Cancel"),
+                    text => string.IsNullOrWhiteSpace(text) ? "" : T("CreateModFolderPreview", ("Folder", LocalModManager.FolderNameFor(text))));
+                if (name == null) return;
             }
             try
             {
@@ -2062,8 +2340,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
 
         /// <summary>The publishing targets Mark Up to Date acts on from the mod list: every channel the player publishes to (Steam when it is on, GitHub when it is on and the mod names a repository) that has something to mark.</summary>
+        /// <summary>A local mod that is the player's own. Anything else (a Workshop copy, or a catalog download by someone else) is not theirs to edit, rename, publish or mark.</summary>
+        private bool IsOwnLocal(ModInfo mod)
+        {
+            return mod != null && !mod.IsWorkshop && CatalogAutoUpdate.IsOwn(mod, settings.AuthorName);
+        }
+
         private PublishChannels MarkChannels(ModInfo mod)
         {
+            if (!IsOwnLocal(mod)) return PublishChannels.None;
             return MarkUpToDate.Eligible(mod, SteamEnabled, settings.PublishToGitHub);
         }
 
@@ -2278,6 +2563,86 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 unsubscribeRunning = false;
                 UnsubscribeCommand.RaiseCanExecuteChanged();
             }
+        }
+
+        /// <summary>
+        /// For a Workshop mod Steam has lost track of: asks Steam to download it, and if the files still are not the Workshop's, unsubscribes and subscribes again.
+        /// The scans are held off meanwhile, so the mod keeps its place in mods.json and the profiles while its folder is gone.
+        /// </summary>
+        private async Task ForceWorkshopUpdateAsync()
+        {
+            if (selectedRow == null || !selectedRow.Mod.IsWorkshop) return;
+            string id = SteamPageId(selectedRow);
+            if (id == null) return;
+            ModInfo mod = selectedRow.Mod;
+            string name = mod.DisplayName ?? mod.Id ?? Path.GetFileName(mod.Folder);
+            if (GameProcess.IsRunning(settings.GameRoot))
+            {
+                await Dialogs.ShowMessageAsync(T("GameRunningWarning"), "DW2 Mod Launcher");
+                return;
+            }
+            steamRefreshRunning = true;
+            ForceUpdateCommand.RaiseCanExecuteChanged();
+            try
+            {
+                SetStatus(T("ForceUpdateChecking", ("Mod", name)));
+                if (!await WorkshopCopyIsOlderAsync(mod))
+                {
+                    SetStatus(T("ForceUpdateNotNeeded", ("Mod", name)));
+                    return;
+                }
+                IModPublisher publisher = ModPublisherFactory.Create(uint.Parse(SteamLocator.AppId));
+                long item = long.Parse(id);
+                SetStatus(T("ForceUpdateDownloading", ("Mod", name)));
+                string problem = await Task.Run(() => publisher.DownloadNow(item));
+                if (problem != null)
+                {
+                    await Dialogs.ShowMessageAsync(T("ForceUpdateFailed", ("Mod", name), ("Problem", problem)), "DW2 Mod Launcher");
+                    SetStatus(T("ForceUpdateFailedStatus", ("Mod", name)));
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                if (!await WorkshopCopyIsOlderAsync(mod))
+                {
+                    SetStatus(T("ForceUpdateDone", ("Mod", name)));
+                    return;
+                }
+                // Steam took the request and changed nothing: it has lost track of the item. Subscribing again is what makes it look.
+                SetStatus(T("ForceUpdateResubscribing", ("Mod", name)));
+                problem = await Task.Run(() => publisher.Resubscribe(item));
+                if (problem != null)
+                {
+                    await Dialogs.ShowMessageAsync(T("ForceUpdateFailed", ("Mod", name), ("Problem", problem)), "DW2 Mod Launcher");
+                    SetStatus(T("ForceUpdateFailedStatus", ("Mod", name)));
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                SetStatus(await WorkshopCopyIsOlderAsync(mod) ? T("ForceUpdateStillOld", ("Mod", name)) : T("ForceUpdateDone", ("Mod", name)));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Force Workshop update", ex);
+                await Dialogs.ShowMessageAsync(T("ForceUpdateFailed", ("Mod", name), ("Problem", ex.Message)), "DW2 Mod Launcher");
+                SetStatus(T("ForceUpdateFailedStatus", ("Mod", name)));
+            }
+            finally
+            {
+                steamRefreshRunning = false;
+                ForceUpdateCommand.RaiseCanExecuteChanged();
+                Refresh();
+                var _ = BeginWorkshopUpdateCheck(false);
+            }
+        }
+
+        /// <summary>Asks Steam and reads Steam's manifest for this one mod: whether the Workshop has a newer version than the files installed. Throws when Steam cannot be asked.</summary>
+        private async Task<bool> WorkshopCopyIsOlderAsync(ModInfo mod)
+        {
+            string root = settings.EffectiveWorkshopRoot;
+            List<ModInfo> one = new List<ModInfo> { mod };
+            WorkshopUpdateCheckResult result = await Task.Run(() => WorkshopUpdateService.Check(root, one));
+            if (!string.IsNullOrWhiteSpace(result.Error)) throw new InvalidOperationException(result.Error);
+            WorkshopUpdateService.Apply(result, one);
+            return mod.UpdateState == "update";
         }
 
         private async Task RenameModAsync()
@@ -2538,6 +2903,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
+        /// <summary>Republish: one pick or several, always run as a batch (the grid, the one up-front confirmation, then each mod as the version it already was).</summary>
+        private async Task RepublishAsync()
+        {
+            if (selectedRow == null || publishRunning || batchRunning) return;
+            await PublishBatchAsync(true);
+        }
+
         private async Task PublishAsync()
         {
             if (selectedRow == null || publishRunning || batchRunning) return;
@@ -2574,6 +2946,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             public PublishDialogViewModel Editor;
             public bool IsUpdate;
             public string BumpKey;
+            /// <summary>Set for a Republish: the version that already went out, which the upload is made as (never the version being worked on).</summary>
+            public string RepublishVersion;
+            public bool IsRepublish { get { return RepublishVersion != null; } }
         }
 
         /// <summary>What a publish came to; <see cref="Text"/> is what the author should read (null when there is nothing to say).</summary>
@@ -2586,10 +2961,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             public static PublishOutcome Failure(string text) { return new PublishOutcome { Text = text, NeedsAttention = true }; }
         }
 
-        /// <summary>Stands in for the steps box during a batch, whose own progress window already shows where it is.</summary>
-        private sealed class SilentSteps : IStepsHandle
+        /// <summary>Stands in for the steps box during a batch: step 0 (Steam) and step 1 (GitHub) land in this mod's row of the batch grid, which stays open and keeps its Cancel.</summary>
+        private sealed class RowSteps : IStepsHandle
         {
-            public void Set(int index, StepState state) { }
+            private readonly IBatchGridHandle grid;
+            private readonly int row;
+            public RowSteps(IBatchGridHandle grid, int row) { this.grid = grid; this.row = row; }
+            public void Set(int index, StepState state) { grid?.Set(row, index == 0 ? BatchColumn.Steam : BatchColumn.GitHub, state); }
             public void HideCancel() { }
             public void Dispose() { }
         }
@@ -2647,10 +3025,77 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         }
 
         /// <summary>
+        /// Builds a Republish: the same plan as a Publish, but sent as the version that already went out, to the targets that already hold it. Never the
+        /// version being worked on (mod.json may already say 1.2.0 while 1.1.0 is what is out: the upload is made as 1.1.0, then mod.json goes back to 1.2.0).
+        /// </summary>
+        private async Task<(PublishPlan Plan, string Problem)> PrepareRepublishAsync(ModInfo mod)
+        {
+            (PublishPlan plan, string problem) = await PreparePublishAsync(mod, false);
+            if (plan == null) return (null, problem);
+            ModInfo m = plan.Mod;
+            PublishDialogViewModel editor = plan.Editor;
+            string steamVersion = null, gitHubVersion = null;
+            bool steam = false, gitHub = false;
+            try
+            {
+                string id = ModDetails.WorkshopId(m);
+                PublishedManifest steamRecord = plan.IsUpdate && SteamEnabled && id != null ? PublishedState.Load(id) : null;
+                if (steamRecord != null) { steam = true; steamVersion = string.IsNullOrWhiteSpace(steamRecord.Version) ? editor.OriginalVersion : steamRecord.Version; }
+                PublishedManifest gitHubRecord = editor.ToGitHub && !string.IsNullOrWhiteSpace(m.Uid) ? PublishedState.LoadGitHub(m.Uid) : null;
+                if (gitHubRecord != null) { gitHub = true; gitHubVersion = string.IsNullOrWhiteSpace(gitHubRecord.Version) ? editor.OriginalVersion : gitHubRecord.Version; }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Read the recorded version for a republish", ex);
+                return (null, T("RepublishRecordUnreadable", ("Problem", ex.Message)));
+            }
+            if (!steam && !gitHub) return (null, T("RepublishNothingPublished"));
+            if (steam && gitHub && !string.Equals(steamVersion.Trim(), gitHubVersion.Trim(), StringComparison.OrdinalIgnoreCase))
+                return (null, T("RepublishVersionsDiffer", ("Steam", steamVersion.Trim()), ("GitHub", gitHubVersion.Trim())));
+            string version = (steam ? steamVersion : gitHubVersion).Trim();
+            // A target that never held this mod is left out; unticking GitHub empties the repository box, so it is put back.
+            string repo = editor.ReleaseRepo;
+            editor.ToSteam = steam;
+            if (editor.ToGitHub != gitHub)
+            {
+                editor.ToGitHub = gitHub;
+                editor.ReleaseRepo = repo;
+            }
+            editor.Version = version;
+            plan.RepublishVersion = version;
+            return (plan, null);
+        }
+
+        /// <summary>
         /// The publish after the dialog was accepted. In a <paramref name="batch"/> the dialog never showed, so its choices are committed here and
         /// nothing is asked or announced: what a single publish says in dialogs goes into the outcome instead (the batch scan has cleared every question first).
         /// </summary>
-        private async Task<PublishOutcome> RunPublishAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null)
+        /// <summary>Publishes, and a mod the author just published counts as run with that version: publishing is no news to the one who did it.</summary>
+        private async Task<PublishOutcome> RunPublishAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null, IStepsHandle batchSteps = null)
+        {
+            PublishOutcome outcome = await RunPublishCoreAsync(plan, batch, batchCancel, batchSteps);
+            if (outcome != null && outcome.Published && plan.IsRepublish)
+            {
+                // The upload went out as the old version; the folder goes back to the version being worked on, which is still unpublished.
+                // Only if the file still holds what the republish wrote, so a version edited by hand meanwhile stays.
+                RollBackVersion(plan.Mod, plan.Editor.OriginalVersion, plan.RepublishVersion);
+            }
+            if (outcome != null && outcome.Published)
+            {
+                string key = PlayedKey(plan.Mod);
+                string version = plan.Mod.Version;
+                if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(version))
+                {
+                    settings.PlayedVersions ??= new Dictionary<string, string>();
+                    settings.PlayedVersions[key] = version;
+                    SaveSettings();
+                    MarkUpdatedRows();
+                }
+            }
+            return outcome;
+        }
+
+        private async Task<PublishOutcome> RunPublishCoreAsync(PublishPlan plan, bool batch, CancellationTokenSource batchCancel = null, IStepsHandle batchSteps = null)
         {
             ModInfo mod = plan.Mod;
             ModPublishMetadata metadata = plan.Metadata;
@@ -2684,13 +3129,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             // Not going to Steam for this publish: no Steam checks or upload, just the identity stamp, the release and the changelog stamp.
             if (!editor.ToSteam)
             {
-                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch);
+                return await PublishToGitHubOnlyAsync(mod, metadata, versionBefore, versionWritten, batch, batchSteps, plan.IsRepublish);
             }
 
             // Publishing a version that already went out, without raising it, replaces that version's content for everyone who has it: make sure that is meant.
             // With a GitHub release to follow, this one question covers it too: the release step is then told it may replace the old release unasked.
             bool replaceApproved = false;
-            if (isUpdate && VersionAlreadyPublished(mod, metadata.Version))
+            // A Republish was confirmed for every mod before anything went out, so it is not asked again here.
+            if (plan.IsRepublish) replaceApproved = editor.ToGitHub;
+            else if (isUpdate && VersionAlreadyPublished(mod, metadata.Version))
             {
                 int overwrite = await Dialogs.ChooseAsync(T(editor.ToGitHub ? "PublishOverwriteBothWarning" : "PublishOverwriteWarning", ("Mod", mod.DisplayName ?? mod.Id ?? ""), ("Version", metadata.Version)), T("PublishOverwriteTitle"),
                     new[] { T("PublishOverwriteYes", ("Version", metadata.Version)), T("Cancel") });
@@ -2799,7 +3246,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return await StopWithMessageAsync(batch, signProblem);
             }
             publishRunning = true;
-            PublishCommand.RaiseCanExecuteChanged();
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             SetStatus(T("PublishRunning"));
             SteamLinkPlan linkPlan = SteamLinks.Plan(mod, AllMods.ToList(), settings.LinkOptionalModsOnSteam);
             ModPublishRequest request = new ModPublishRequest
@@ -2819,7 +3266,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             CancellationTokenSource cancel = batchCancel ?? new CancellationTokenSource();
             request.Cancel = cancel.Token;
             // The new version inherits what was already reviewed for the old one (acknowledged overlaps, "Compatible with" pins), before anything goes out.
-            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), versionBefore, metadata.Version);
+            // A Republish goes to the version it already was, so nothing is carried to a new one.
+            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), plan.IsRepublish ? metadata.Version : versionBefore, metadata.Version);
             if (carryOver.SettingsChanged) SaveSettings();
             // With a GitHub release to follow, one box lists both steps (hourglass, spinner, then a check) and stays open across them.
             IStepsHandle steps = null;
@@ -2828,7 +3276,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 IModPublisher publisher = ModPublisherFactory.Create(uint.Parse(SteamLocator.AppId));
                 ModPublishResult result;
                 // Stay modal until Steam answers; Cancel only appears if that takes a while.
-                steps = batch ? new SilentSteps() : editor.ToGitHub ? Dialogs.ShowSteps(new[] { T("PublishRunning"), T("ReleaseRunning") }, T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
+                steps = batch ? batchSteps : editor.ToGitHub ? Dialogs.ShowSteps(new[] { T("PublishRunning"), T("ReleaseRunning") }, T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
                 steps?.Set(0, StepState.Running);
                 IDisposable busy = steps == null ? Dialogs.ShowBusy(T("PublishRunning"), T("PublishTitle"), T("Cancel"), TimeSpan.FromSeconds(15), cancel) : null;
                 try { result = await Task.Run(() => publisher.Publish(request)); }
@@ -2860,7 +3308,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 carryOver.PruneOld();
                 // The published notes are now history: the Unreleased heading takes this version (changelog.txt).
                 string stampProblem = null;
-                try { ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
+                // A Republish leaves the changelog alone: its Unreleased notes belong to the version still being worked on, not to the one sent again.
+                try { if (!plan.IsRepublish) ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
                 catch (Exception ex)
                 {
                     Logger.LogException("Stamp changelog of " + mod.DisplayName, ex);
@@ -2937,7 +3386,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 steps?.Dispose();
                 publishRunning = false;
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
                 ForgetVisibility(mod);
             }
         }
@@ -2981,12 +3430,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         {
             selectedRows = rows.Where(r => r != null).OrderBy(r => VisibleMods.IndexOf(r)).ToList();
             // With several picks the one-mod actions step aside and the group ones (publish, mark up to date, delete) take over.
-            PublishCommand.RaiseCanExecuteChanged();
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             EditPropertiesCommand.RaiseCanExecuteChanged();
-            CreateModCommand.RaiseCanExecuteChanged();
             DeleteModCommand.RaiseCanExecuteChanged();
             UnsubscribeCommand.RaiseCanExecuteChanged();
             AddTranslationCommand.RaiseCanExecuteChanged();
+            AddToTranslationCommand.RaiseCanExecuteChanged();
             RenameModCommand.RaiseCanExecuteChanged();
             NewIdentityCommand.RaiseCanExecuteChanged();
             MarkUpToDateCommand.RaiseCanExecuteChanged();
@@ -3010,22 +3459,28 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// (what the dialog would warn or ask about, plus the mod list's own warnings and errors); one problem anywhere and nothing is published, the
         /// problems are listed, and the author deals with them first. A failure while publishing stops the run, since the next mod would most likely fail the same way.
         /// </summary>
-        private async Task PublishBatchAsync()
+        private async Task PublishBatchAsync(bool republish = false)
         {
             if (batchRunning || publishRunning) return;
             batchRunning = true;
             publishRunning = true;
-            PublishCommand.RaiseCanExecuteChanged();
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             List<PublishPlan> plans = new List<PublishPlan>();
-            // One window lists the mods for the whole run: they tick off as they are checked, then again as each is sent. Its Cancel stops the run.
+            // One grid lists the mods for the whole run: a Check column ticks down every row first, then each row's Steam and GitHub marks follow in turn, with the version being sent. Its Cancel stops the run.
             CancellationTokenSource cancel = new CancellationTokenSource();
-            IStepsHandle progress = null;
+            IBatchGridHandle progress = null;
             try
             {
                 List<ModRowViewModel> rows = SelectedRows.ToList();
                 SetStatus(T("BatchPublishScanning", ("Count", rows.Count)));
                 string NameOf(ModInfo m) { return m.DisplayName ?? m.Id ?? m.Folder; }
-                progress = Dialogs.ShowSteps(rows.Select(r => NameOf(r.Mod)).ToList(), T("BatchPublishTitle"), T("Cancel"), TimeSpan.FromSeconds(1), cancel);
+                // A Republish overwrites what is out there: one yes, naming every mod, asked before anything is read or checked.
+                if (republish && await Dialogs.ChooseAsync(T("RepublishWarning", ("List", string.Join("\n", rows.Select(r => NameOf(r.Mod))))), T("RepublishTitle"), new[] { T("RepublishYes"), T("Cancel") }) != 0)
+                {
+                    SetStatus(T("BatchPublishCancelledStatus"));
+                    return;
+                }
+                progress = Dialogs.ShowBatchGrid(rows.Select(r => NameOf(r.Mod)).ToList(), new[] { L["ModName"], T("BatchColCheck"), T("BatchColSteam"), L["MarkUpToDateTargetGitHub"], L["Version"] }, T("BatchPublishTitle"), T("Cancel"), TimeSpan.FromSeconds(1), cancel);
                 await LetUiPaintAsync();
                 if (rows.Any(r => !r.Mod.IsWorkshop && !string.IsNullOrWhiteSpace(r.Mod.WorkshopId))) await RefreshSteamStatusAsync();
                 List<string> problems = new List<string>();
@@ -3036,7 +3491,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 {
                     if (cancel.IsCancellationRequested) { cancelledScan = true; break; }
                     ModRowViewModel row = rows[r];
-                    progress.Set(r, StepState.Running);
+                    progress.Set(r, BatchColumn.Check, StepState.Running);
                     await LetUiPaintAsync();
                     ModInfo mod = managedMods.FirstOrDefault(m => !m.IsWorkshop && !row.Mod.IsWorkshop && string.Equals(m.Folder, row.Mod.Folder, StringComparison.OrdinalIgnoreCase)) ?? row.Mod;
                     string name = NameOf(mod);
@@ -3045,9 +3500,14 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                         problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", T("PublishNotLocalMod"))));
                     else
                     {
-                        (PublishPlan plan, string problem) = await PreparePublishAsync(mod, false);
+                        (PublishPlan plan, string problem) = republish ? await PrepareRepublishAsync(mod) : await PreparePublishAsync(mod, false);
                         if (plan == null) problems.Add(T("BatchProblemLine", ("Mod", name), ("Problem", problem)));
-                        else if (plan.Editor.NothingToPublish) skipped.Add(name);
+                        else if (!republish && plan.Editor.NothingToPublish)
+                        {
+                            skipped.Add(name);
+                            progress.Set(r, BatchColumn.Steam, StepState.NotApplicable);
+                            progress.Set(r, BatchColumn.GitHub, StepState.NotApplicable);
+                        }
                         else
                         {
                             foreach (string found in BatchProblems(plan, row))
@@ -3056,7 +3516,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                             planRow.Add(r);
                         }
                     }
-                    progress.Set(r, problems.Count > before ? StepState.Failed : StepState.Done);
+                    progress.Set(r, BatchColumn.Check, problems.Count > before ? StepState.Failed : StepState.Done);
                 }
                 if (cancelledScan)
                 {
@@ -3072,8 +3532,13 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     return;
                 }
 
-                // Checked: go back through the mods that are to be sent.
-                foreach (int r in planRow) progress.Set(r, StepState.Waiting);
+                // Checked: the mods that are to be sent wait their turn, each with the version it will go out as.
+                for (int i = 0; i < plans.Count; i++)
+                {
+                    progress.SetVersion(planRow[i], plans[i].Metadata.Version);
+                    progress.Set(planRow[i], BatchColumn.Steam, plans[i].Editor.ToSteam ? StepState.Waiting : StepState.NotApplicable);
+                    progress.Set(planRow[i], BatchColumn.GitHub, plans[i].Editor.ToGitHub ? StepState.Waiting : StepState.NotApplicable);
+                }
                 List<string> lines = new List<string>();
                 int done = 0;
                 for (int i = 0; i < plans.Count; i++)
@@ -3090,17 +3555,16 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     int choice = 0;
                     while (true)
                     {
-                        progress.Set(planRow[i], StepState.Running);
                         SetStatus(T("BatchPublishRunning", ("Mod", name), ("Index", i + 1), ("Total", plans.Count)));
                         await LetUiPaintAsync();
-                        try { outcome = await RunPublishAsync(plan, true, cancel); }
+                        try { outcome = await RunPublishAsync(plan, true, cancel, new RowSteps(progress, planRow[i])); }
                         catch (Exception ex)
                         {
                             Logger.LogException("Publish " + name + " in a batch", ex);
                             outcome = PublishOutcome.Failure(ex.Message);
                         }
-                        if (outcome.Published) { progress.Set(planRow[i], StepState.Done); break; }
-                        progress.Set(planRow[i], StepState.Failed);
+                        if (outcome.Published) break;
+                        if (plan.Editor.ToSteam) progress.Set(planRow[i], BatchColumn.Steam, StepState.Failed);
                         if (cancel.IsCancellationRequested) { choice = 2; break; }
                         string failure = T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus")));
                         choice = await Dialogs.ChooseAsync(failure, T("PublishTitle"), new[] { T("ReleaseRetry"), T("BatchSkip"), T("Cancel") });
@@ -3109,7 +3573,6 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     if (outcome.Published)
                     {
                         done++;
-                        lines.Add(T("BatchPublishedLine", ("Mod", name), ("Version", plan.Metadata.Version)));
                         if (outcome.Text != null) lines.Add(outcome.Text);
                         continue;
                     }
@@ -3123,11 +3586,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     break;
                 }
                 foreach (string name in skipped) lines.Add(T("BatchSkippedLine", ("Mod", name)));
-                progress.Dispose();
-                progress = null;
+                bool allPublished = lines.Count == 0 && done == plans.Count && !cancel.IsCancellationRequested;
                 Refresh();
                 SetStatus(T("BatchPublishDoneStatus", ("Done", done), ("Total", plans.Count)));
-                await Dialogs.ShowMessageAsync(T("BatchPublishSummary", ("Done", done), ("Total", plans.Count), ("List", string.Join("\n\n", lines))), T("PublishTitle"));
+                // A clean run leaves the grid up as the summary, its button turned to OK; anything else closes it and explains in a message.
+                if (allPublished) await progress.WaitForOkAsync(Dialogs.OkText);
+                progress.Dispose();
+                progress = null;
+                // The grid already showed every mod and version; a summary only appears when something needs reading.
+                if (!allPublished) await Dialogs.ShowMessageAsync(T("BatchPublishSummary", ("Done", done), ("Total", plans.Count), ("List", string.Join("\n", lines))), T("PublishTitle"));
             }
             finally
             {
@@ -3135,7 +3602,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 foreach (PublishPlan plan in plans) ForgetVisibility(plan.Mod);
                 batchRunning = false;
                 publishRunning = false;
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             }
         }
 
@@ -3186,7 +3653,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
             if (editor.ToSteam)
             {
-                if (plan.IsUpdate && VersionAlreadyPublished(mod, next)) problems.Add(T("BatchProblemVersionPublished", ("Version", next)));
+                if (plan.IsUpdate && !plan.IsRepublish && VersionAlreadyPublished(mod, next)) problems.Add(T("BatchProblemVersionPublished", ("Version", next)));
                 if (!string.IsNullOrWhiteSpace(metadata.PreviewImage))
                 {
                     FileInfo preview = new FileInfo(Path.Combine(contentFolder, metadata.PreviewImage));
@@ -3235,7 +3702,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// A publish that does not go to Steam (the Publish dialog's Steam box is off): stamp the author and identity, make the GitHub release,
         /// then stamp the changelog. Anything that stops the release puts the version back, as a failed Steam upload does.
         /// </summary>
-        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch)
+        private async Task<PublishOutcome> PublishToGitHubOnlyAsync(ModInfo mod, ModPublishMetadata metadata, string versionBefore, string versionWritten, bool batch, IStepsHandle batchSteps = null, bool republish = false)
         {
             string contentFolder = mod.ContentRoot ?? mod.Folder;
             try
@@ -3250,12 +3717,12 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 return await StopWithMessageAsync(batch, T("AuthorStampFailed", ("Problem", ex.Message)));
             }
             publishRunning = true;
-            PublishCommand.RaiseCanExecuteChanged();
-            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), versionBefore, metadata.Version);
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
+            ReviewCarryOver carryOver = ReviewCarryOver.Apply(settings, mod, AllMods.ToList(), republish ? metadata.Version : versionBefore, metadata.Version);
             if (carryOver.SettingsChanged) SaveSettings();
             try
             {
-                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? new SilentSteps() : null);
+                ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null, republish);
                 // A failure is offered again on the spot; only a declined or abandoned release puts the version back.
                 bool failureShown = false;
                 while (!batch && report.Failed)
@@ -3263,7 +3730,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     failureShown = true;
                     if (await Dialogs.ChooseAsync(report.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) != 0) break;
                     failureShown = false;
-                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? new SilentSteps() : null);
+                    report = await ReleaseToGitHubAsync(mod, metadata, contentFolder, mod.WorkshopId, false, batch ? batchSteps : null, republish);
                 }
                 if (!report.Released)
                 {
@@ -3275,7 +3742,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 carryOver.PruneOld();
                 string text = report.Text;
                 bool attention = report.NeedsAttention;
-                try { ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
+                try { if (!republish) ModChangelog.Stamp(contentFolder, metadata.Version, DateTime.Now); }
                 catch (Exception ex)
                 {
                     Logger.LogException("Stamp changelog of " + mod.DisplayName, ex);
@@ -3296,7 +3763,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             finally
             {
                 publishRunning = false;
-                PublishCommand.RaiseCanExecuteChanged();
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
             }
         }
 
@@ -3471,6 +3938,19 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
+        /// <summary>The About box's "Include my latest save in the bug report" box.</summary>
+        public bool BugReportIncludesSave
+        {
+            get { return settings.BugReportIncludesSave; }
+            set
+            {
+                if (settings.BugReportIncludesSave == value) return;
+                settings.BugReportIncludesSave = value;
+                SaveSettings();
+                Raise();
+            }
+        }
+
         /// <summary>Removes the work folder of an earlier update (its helper copy was still running when the new launcher started).</summary>
         public void CleanUpFinishedUpdate()
         {
@@ -3623,6 +4103,48 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         // ---- Catalog updates (what Steam does for subscriptions, for mods installed from the catalog)
 
         private bool catalogCheckRunning;
+
+        /// <summary>The launcher just installed or updated this catalog mod: remember that it came from the catalog, and when.</summary>
+        public void NoteCatalogInstall(CatalogEntry entry, string folder)
+        {
+            settings.CatalogInstalls ??= new Dictionary<string, CatalogInstallRecord>();
+            if (CatalogInstalls.RecordInstall(settings.CatalogInstalls, entry.Uid, folder, entry.Version, DateTime.UtcNow)) SaveSettings();
+        }
+
+        /// <summary>A local mod by someone else whose uid the catalog lists is the catalog's, even if it was installed before records were kept: record it (install time unknown).</summary>
+        private void NoteRecognizedCatalogMods(CatalogIndex index)
+        {
+            settings.CatalogInstalls ??= new Dictionary<string, CatalogInstallRecord>();
+            bool changed = false;
+            foreach (CatalogEntry entry in index.Entries)
+            {
+                CatalogStatus status = CatalogStatusFinder.Find(entry, managedMods);
+                if (status.Installed == null || status.Installed.IsWorkshop || CatalogAutoUpdate.IsOwn(status.Installed, settings.AuthorName)) continue;
+                if (string.IsNullOrWhiteSpace(status.Installed.Uid)) continue;
+                changed |= CatalogInstalls.RecordRecognized(settings.CatalogInstalls, status.Installed);
+            }
+            if (changed) { SaveSettings(); RefreshRowStates(); }
+        }
+        private DispatcherTimer catalogRecheckTimer;
+        /// <summary>How often a launcher left open looks in the catalog again (the startup check is the first; see <see cref="BeginCatalogUpdateCheckAsync"/>).</summary>
+        private static readonly TimeSpan CatalogRecheckEvery = TimeSpan.FromHours(1);
+
+        private void StartCatalogRecheck()
+        {
+            if (catalogRecheckTimer != null) return;
+            catalogRecheckTimer = new DispatcherTimer { Interval = CatalogRecheckEvery };
+            catalogRecheckTimer.Tick += async (sender, e) =>
+            {
+                // never while the game runs: the check is put off and made as soon as the game has closed (RefreshAfterGame)
+                bool gameRunning = gameState != GameState.Idle || await Task.Run(() => GameProcess.IsRunning(settings.GameRoot));
+                if (gameRunning) { catalogRecheckPending = true; return; }
+                await BeginCatalogUpdateCheckAsync();
+            };
+            catalogRecheckTimer.Start();
+        }
+
+        // the hourly check came due while the game was running
+        private bool catalogRecheckPending;
         /// <summary>Mod folder to the catalog version waiting for it; reapplied to the mods after every scan (a scan makes new <see cref="ModInfo"/> objects).</summary>
         private readonly Dictionary<string, string> catalogUpdates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -3648,6 +4170,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     SetStatus(T("CatalogCheckFailed", ("Problem", ex.Message)));
                     return;
                 }
+                NoteRecognizedCatalogMods(load.Index);
                 List<CatalogPendingUpdate> pending = CatalogAutoUpdate.Find(load.Index, managedMods, modsRoot, settings.AuthorName, AppVersion.Current);
                 catalogUpdates.Clear();
                 foreach (CatalogPendingUpdate p in pending)
@@ -3676,6 +4199,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                         string stage = Path.Combine(work, "stage");
                         string folder = await Task.Run(() => CatalogInstaller.Install(zip, p.Entry.Name, modsRoot, p.Installed.Folder, stage, p.Entry));
                         LauncherMetaWriter.StampAuthor(folder, p.Entry.Author, false);
+                        NoteCatalogInstall(p.Entry, folder);
                         catalogUpdates.Remove(p.Installed.Folder);
                         updated++;
                     }
@@ -3718,6 +4242,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             string conflictText = collisions.Count == 0 ? T("NoConflictsStatus") : T("ConflictFiles", ("Count", collisions.Count));
             string updateText = updates == 0 ? T("NoUpdatesUnchecked") : T("Updates", ("Count", updates));
             if (modOrder.ReadFailed) updateText = T("ModsJsonERROR");
+            else if (!modOrder.FileFound) updateText = T("ModsJsonMissing");
             SetStatus(T("DW2ModsWorkshopEnabled", ("Local", managedMods.Count), ("Workshop", workshopMods.Count), ("Enabled", selected), ("Conflicts", conflictText), ("Updates", updateText)));
         }
 

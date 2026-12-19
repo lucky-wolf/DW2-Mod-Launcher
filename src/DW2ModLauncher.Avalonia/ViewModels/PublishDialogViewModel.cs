@@ -1049,7 +1049,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool ShowSteamTarget { get { return ShowTargets && steamEnabled; } }
         public bool ShowGitHubTarget { get { return ShowTargets && githubEnabled; } }
         /// <summary>The fixed strip above the footer: the targets (and the repository box); in Edit Properties just the repository box, and nothing when GitHub is off.</summary>
-        public bool ShowPublishStrip { get { return ShowTargets || ShowReleaseRepo || ShowNeverPublish; } }
+        public bool ShowPublishStrip { get { return ShowTargets || ShowReleaseRepo; } }
         /// <summary>GitHub publishing is switched on in Settings; off hides the GitHub box and the repository.</summary>
         public bool GitHubEnabled { get { return githubEnabled; } }
         /// <summary>The Workshop id and visibility only matter when the publish goes to Steam (Edit Properties always shows them).</summary>

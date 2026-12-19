@@ -31,10 +31,11 @@ namespace DW2ModLauncher.Avalonia.Services
         // Owned by the main window instead, a confirm raised from the publish window leaves focus on nothing when it closes,
         // and one raised from Browse (trust, download choices) opens behind it, already blocked, and is answered by nobody.
         private StepsDialog stepsDialog;
+        private BatchGridDialog batchGridDialog;
 
         private Window owner()
         {
-            return (Window)stepsDialog ?? catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
+            return (Window)stepsDialog ?? batchGridDialog ?? catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
         }
 
         public bool IsDialogOpen { get { return mainWindow().OwnedWindows.Count > 0; } }
@@ -120,6 +121,11 @@ namespace DW2ModLauncher.Avalonia.Services
         public Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null, bool secret = false)
         {
             return new InputDialog(title, label, initial, okText, cancelText, hint, choices, isInvalid, secret).ShowDialog<string>(owner());
+        }
+
+        public Task<string[]> PromptTranslationModAsync(string title, string languageLabel, IList<string> languages, string nameLabel, Func<string, bool> languageInvalid, Func<string, string> languageHint, Func<string, string> nameHint)
+        {
+            return new TranslationModDialog(title, languageLabel, languages, nameLabel, OkText, CancelText, languageInvalid, languageHint, nameHint).ShowDialog<string[]>(owner());
         }
 
         public Task<string[]> PromptRenameAsync(string title, string intro, string titleLabel, string folderLabel, string initialTitle, string initialFolder, Func<string, string> folderFor, Func<string, string> hint, Func<string, bool> folderInvalid)
@@ -209,6 +215,15 @@ namespace DW2ModLauncher.Avalonia.Services
             // Anything opened while it is up (a question, a message) belongs to it, or it would open behind it, already blocked.
             stepsDialog = dialog;
             dialog.Closed += delegate { if (stepsDialog == dialog) stepsDialog = null; };
+            return dialog;
+        }
+
+        public IBatchGridHandle ShowBatchGrid(IReadOnlyList<string> names, IReadOnlyList<string> headers, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel)
+        {
+            BatchGridDialog dialog = new BatchGridDialog(title, names, headers, cancelText, cancelAfter, cancel);
+            var shown = dialog.ShowDialog(owner());
+            batchGridDialog = dialog;
+            dialog.Closed += delegate { if (batchGridDialog == dialog) batchGridDialog = null; };
             return dialog;
         }
 

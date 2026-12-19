@@ -32,6 +32,13 @@ namespace DW2ModLauncher.Core.Models
         public bool neverPublish { get; set; }
 
         /// <summary>
+        /// True for a mod that decides where the game's saves are kept (Save Vault). While it is enabled the launcher looks for saves in the folder named by the
+        /// note it keeps in the game's data/SavedGames (<see cref="Services.SaveGames.NoteName"/>, written at every game start) instead of the game's own data/SavedGames:
+        /// for "Open Save Game Folder", the Continue name and a bug report's save.
+        /// </summary>
+        public bool managesSaves { get; set; }
+
+        /// <summary>
         /// What it means when one of this mod's XML patches names an entity no loaded data defines: "error" (the default: counted as skipped and
         /// flagged in the game), "warning" (logged as a warning), or "info" (logged as info only: for a translation, whose entity may be absent
         /// because another mod replaced it). A patch file or entity can say otherwise with onMissing="...". The launcher's translation shortcut writes "info".
@@ -40,6 +47,9 @@ namespace DW2ModLauncher.Core.Models
 
         /// <summary>"replace": this mod's Galactopedia articles replace those of the game and of the mods before it (instead of being added to them). For translations.</summary>
         public string galactopedia { get; set; }
+
+        /// <summary>A web page that explains the mod to players (an illustrated guide, a manual). Must be an absolute http or https address. The launcher's mod menu offers it as Open Guide.</summary>
+        public string docsUrl { get; set; }
 
         /// <summary>The oldest launcher version this mod works with (e.g. "1.0.6"; a leading "v" and any "-dev" suffix are ignored). Older launchers flag the mod before launch.</summary>
         public string minLauncherVersion { get; set; }

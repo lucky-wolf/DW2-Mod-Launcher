@@ -12,6 +12,7 @@ Usage:
   scripts/build.py --no-validate      # fast edit/build loop
   scripts/build.py --dry-run          # print the steps, build nothing
   scripts/build.py --force            # format, build and test even when nothing is newer than the last run
+  scripts/build.py --wait             # launcher running: wait for it to be closed (reported as pending), then build; for a background run
 
 Restore, format, build and tests each run only when a file under src/, third_party/ or the repo-root build files is newer than what
 that step last produced (lib/freshness.py); the format-and-test pass is recorded in temp/validated-<config>.stamp.
@@ -35,7 +36,7 @@ def main() -> int:
 
     launcher_build.build(
         REPO_ROOT, launcher_build.resolve_ui(args.ui), args.config, validate=not args.no_validate, dry_run=args.dry_run,
-        sync_mod=not args.no_mod_sync, game_path=args.game_path, force=args.force, assume_yes=args.yes,
+        sync_mod=not args.no_mod_sync, game_path=args.game_path, force=args.force, assume_yes=args.yes, wait=args.wait,
     )
     return 0
 

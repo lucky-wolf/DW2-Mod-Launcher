@@ -107,15 +107,15 @@ namespace DW2ModLauncher.Tests
         // ---- enabled rules
 
         [Fact]
-        public void ModOrderState_UsesModsJsonWhenFound_ElseSavedSelection()
+        public void ModOrderState_ModsJsonIsTheOnlyAuthority_SavedSelectionIsIgnored()
         {
             ModInfo mod = new ModInfo { Id = "m", ActiveToken = "m" };
             LauncherSettings settings = new LauncherSettings();
             settings.SelectedMods[mod.Key] = true;
 
             ModOrderState noFile = new ModOrderState();
-            Assert.True(noFile.IsSelected(mod, settings));
-            Assert.True(noFile.IsEnabledForConflict(mod, settings));
+            Assert.False(noFile.IsSelected(mod, settings));
+            Assert.False(noFile.IsEnabledForConflict(mod, settings));
 
             ModOrderState file = new ModOrderState { FileFound = true, Order = new List<string>() };
             Assert.False(file.IsSelected(mod, settings));
@@ -254,6 +254,21 @@ namespace DW2ModLauncher.Tests
 
             Assert.Equal("1.0.6", read.MinLauncherVersion);
             Assert.Null(ModScanner.ReadModInfo(MakeMod("plain", ("mod.json", "{}")).Folder, Path.Combine(dir, "plain", "mod.json"), false, key => key).MinLauncherVersion);
+        }
+
+        [Fact]
+        public void ReadModInfo_PicksUpDocsUrl_AndFlagsOneThatIsNotAWebAddress()
+        {
+            ModInfo good = MakeMod("guided", ("mod.json", "{}"), ("dw2modlauncher.json", "{\"docsUrl\":\" https://example.com/guide \"}"));
+            ModInfo bad = MakeMod("lost", ("mod.json", "{}"), ("dw2modlauncher.json", "{\"docsUrl\":\"ftp://example.com/guide\"}"));
+
+            ModInfo readGood = ModScanner.ReadModInfo(good.Folder, Path.Combine(good.Folder, "mod.json"), false, key => key);
+            ModInfo readBad = ModScanner.ReadModInfo(bad.Folder, Path.Combine(bad.Folder, "mod.json"), false, key => key);
+
+            Assert.Equal("https://example.com/guide", readGood.DocsUrl);
+            Assert.Null(readGood.LauncherJsonError);
+            Assert.Null(readBad.DocsUrl);
+            Assert.Contains("docsUrl", readBad.LauncherJsonError);
         }
 
         [Fact]

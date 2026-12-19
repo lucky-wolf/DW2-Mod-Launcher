@@ -35,7 +35,7 @@ namespace DW2ModLauncher.Core.Services.Catalog
                 case CatalogSort.MostSubscribers:
                     return found.OrderBy(e => subscribers(e) == null).ThenByDescending(e => subscribers(e) ?? 0).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 case CatalogSort.MostDownloads:
-                    return found.OrderBy(e => e.Downloads == null).ThenByDescending(e => e.Downloads ?? 0).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                    return found.OrderBy(e => e.PeakDownloads == null).ThenByDescending(e => e.PeakDownloads ?? 0).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 case CatalogSort.RecentlyReleased:
                     return found.OrderByDescending(e => e.PublishedUtc).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 default:

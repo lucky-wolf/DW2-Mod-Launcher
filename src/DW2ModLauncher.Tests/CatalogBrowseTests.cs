@@ -17,6 +17,7 @@ namespace DW2ModLauncher.Tests
                 Author = author,
                 ShortDescription = description,
                 Downloads = downloads,
+                PeakDownloads = downloads,
                 PublishedUtc = new DateTime(2026, 11, day, 0, 0, 0, DateTimeKind.Utc)
             };
             entry.Kinds.AddRange(kinds.Split(','));

@@ -28,6 +28,8 @@ namespace DW2ModLauncher.Core.Models
         public string LastWorkshopUpdateCheckUtc { get; set; }
         /// <summary>Ask GitHub for a newer launcher release at startup (and offer to install it).</summary>
         public bool CheckForLauncherUpdates { get; set; } = true;
+        /// <summary>The About box's "Include my latest save" box: a bug report then also holds the newest save. Off by default, saves are large and private.</summary>
+        public bool BugReportIncludesSave { get; set; }
         /// <summary>A launcher version the user chose "Skip this version" for; the startup check stays quiet about exactly that one.</summary>
         public string SkippedLauncherVersion { get; set; } = "";
         public Dictionary<string, bool> SelectedMods { get; set; }
@@ -38,6 +40,10 @@ namespace DW2ModLauncher.Core.Models
         public bool LocalModsOnly { get; set; }
         /// <summary>The mod list shows only local mods whose files changed since the last publish (to Steam or GitHub).</summary>
         public bool ModifiedModsOnly { get; set; }
+        /// <summary>The mod list shows only mods the game has never run with.</summary>
+        public bool NewModsOnly { get; set; }
+        /// <summary>The mod list shows only the player's own mods.</summary>
+        public bool OwnModsOnly { get; set; }
         /// <summary>Whether the details pane's conflict list is open; one choice for every mod.</summary>
         public bool ConflictsExpanded { get; set; }
         /// <summary>Whether the details pane's caution list is open; one choice for every mod.</summary>
@@ -73,6 +79,11 @@ namespace DW2ModLauncher.Core.Models
         public bool AutoSaveProfileOnLaunch { get; set; } = true;
         /// <summary>On exit with unsaved mod profile edits: save them without asking (true, default), or ask.</summary>
         public bool AutoSaveProfileOnExit { get; set; } = true;
+        /// <summary>The version of each mod (by uid, else id) the game last ran with, to draw a mod updated since in lime green in the list. Null until first seeded (every mod's current version then counts as played).</summary>
+        public Dictionary<string, string> PlayedVersions { get; set; }
+        /// <summary>The versions the running game was started with, kept until the game exits and only then moved into <see cref="PlayedVersions"/> (so a mod stays new for the whole session, and across a launcher restart while the game runs).</summary>
+        public Dictionary<string, string> PendingPlayedVersions { get; set; }
+
         /// <summary>Before launching, delete the game's SessionActive marker so it does not ask about a crashed last session (CrashMarker). Off by default.</summary>
         public bool ClearCrashIndication { get; set; }
 
@@ -81,6 +92,11 @@ namespace DW2ModLauncher.Core.Models
         /// Steam menu items, no Steam publishing). Null = never decided; <see cref="Services.SteamSwitch.Resolve"/> sets it from whether Steam is installed.
         /// </summary>
         public bool? SteamEnabled { get; set; }
+        /// <summary>
+        /// Show the code-hook findings that matter to mod authors (cautions: two mods both change what one game method returns or is given) and not only the real
+        /// conflicts. Null = decided by <see cref="Services.ModAuthorMode.Detect"/>: on when the player has mods of their own. A choice made in Settings is kept.
+        /// </summary>
+        public bool? AuthorHookDetails { get; set; }
         /// <summary>The Workshop folder to scan and watch: the saved one while Steam is on, otherwise none (blank).</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public string EffectiveWorkshopRoot { get { return SteamEnabled == true ? WorkshopRoot : ""; } }
@@ -90,6 +106,13 @@ namespace DW2ModLauncher.Core.Models
         public bool CatalogEnabled { get; set; } = true;
         /// <summary>Update the mods installed from the catalog by itself when it has a newer release, as Steam does for subscriptions. On by default.</summary>
         public bool CatalogAutoUpdate { get; set; } = true;
+        /// <summary>What the Browse window was last left on, restored each time it opens: the search text, the kind (null = all kinds), the tag (null = all tags) and the order (a CatalogSort name; null = the default order).</summary>
+        public string CatalogFilterText { get; set; }
+        /// <summary>The local mods that came from the mod catalog (GitHub), by uid (see CatalogInstalls). Null until the first one is recorded.</summary>
+        public Dictionary<string, DW2ModLauncher.Core.Services.Catalog.CatalogInstallRecord> CatalogInstalls { get; set; }
+        public string CatalogKind { get; set; }
+        public string CatalogTag { get; set; }
+        public string CatalogSortName { get; set; }
         /// <summary>Catalog code mods the player agreed to trust (CatalogTrust): each a mod uid with the author and source the player was shown. Never filled by anything but the player's own Yes.</summary>
         public List<Services.Catalog.TrustedCatalogMod> TrustedCatalogMods { get; set; } = new List<Services.Catalog.TrustedCatalogMod>();
         /// <summary>Sign mods this author publishes (docs/plans/mod-signing.md). Off by default: signing is opt-in, and needs the author key made or imported in Settings.</summary>

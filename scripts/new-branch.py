@@ -328,6 +328,7 @@ def main() -> int:
         mod_sync.sync(repo_root, args.game_path)
 
     output.ok(f"ready on branch '{new_branch}'")
+
     return 0
 
 

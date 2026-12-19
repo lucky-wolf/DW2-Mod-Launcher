@@ -1,6 +1,68 @@
 ## Unreleased
 - Complete Chinese translations for trust, signing and downloads
 
+## 1.1.20 (2026-12-18)
+- The details panel of a Workshop mod that has a newer version on Steam says "Steam update available:" in its header, with a Force update button that does what Force Steam update in the right-click menu does
+- Fixed: on Linux, Open Save Game Folder said "Folder not found" while a mod such as Save Vault kept the saves elsewhere: the folder the game names is a Windows path (Z:\... or inside its Wine prefix) and is now mapped to the real folder
+- A code mod that replaces a game method no longer clashes with another mod's change to the result that method gives (the game still runs the second mod's change afterwards), so such pairs are no longer reported as conflicts
+- Players who make no mods of their own see only real code conflicts; the milder overlaps (two mods both changing what one game method returns or is given) are shown to mod authors, found automatically from your own mods, with a Settings checkbox under Mod authoring to change it
+
+## 1.1.19 (2026-12-17)
+- Right-click Republish, on one Mod or several, overwrites what is published, as the version already published, after one confirmation
+
+## 1.1.18 (2026-12-17)
+- Right-click a link in a description to copy its address
+- Creating a localization Mod asks what to translate: the selected Mod or Mods (when any are selected), Choose Mods, or the Base game; Mods are collected without the base game. The Create Mod button works with any selection
+- Right-click a Mod, Make translation Mod creates a new translation Mod of that Mod at once, with no questions about what to translate
+- A new translation Mod asks its language and its name together in one dialog, from Create Mod and from the right-click menu alike
+- Right-click a Mod, Add to existing translation adds that Mod's text to one of your translation Mods, leaving what it already has; both items work on any Mod
+- The launcher links its own illustrated player guide, offered as Open Guide in its right-click menu
+- A mod's description in the details pane is shown formatted the way Steam shows it: headings, bold, italic, lists, quotes, code and clickable links
+
+## 1.1.17 (2026-12-16)
+- A mod can name an online guide in dw2modlauncher.json ("docsUrl"), and its right-click menu offers Open Guide
+
+## 1.1.16 (2026-12-15)
+- The mod preview picture keeps its own proportions, with no black backdrop
+- Open Save Game Folder, Continue and bug reports find saves a save-managing mod moved
+- Bug report can include your latest save (off by default)
+- The modified dots, changelog count and warning sit right after the mod name, which is trimmed to keep them in view
+
+## 1.1.15 (2026-12-15)
+- A mod not listed in mods.json shows disabled, and with no mods.json no mod shows enabled
+- The status bar says when there is no mods.json yet
+
+## 1.1.14 (2026-12-14)
+- A mod taken from the mod catalog shows Mod Catalog as its source instead of GitHub
+- A mod taken from the mod catalog no longer shows a Steam or GitHub status dot, and never counts as modified
+
+## 1.1.13 (2026-12-14)
+- A mod the launcher took from the mod catalog shows GitHub as its source instead of Local; the launcher records each install (and recognizes earlier downloads at its next catalog check)
+- The Steam visibility mark (public, private, not published) shows only on your own mods
+- The launcher looks in the mod catalog for updates to your downloaded mods every hour while it is open, not only at startup (never while the game runs: a check that comes due then is made as soon as the game closes)
+- A mod downloaded from the catalog (or any local mod by another author) no longer offers Edit Properties, Publish, Mark Up to Date, Add Translation, Rename or New Identity; only Delete
+- Browse Mod Catalog remembers its search text, kind, tag and order, and restores them each time it opens
+- Added German and French translations of the whole launcher
+- A mod of yours with open compatibility questions shows a warning icon after its changelog count in the mod list; hover it for the hooks
+- New filter means only a version the game has not run: your own mods never turn new from editing or building, and publishing a mod counts as having run it
+- Mod list filters show how many mods each one finds: Local (n), Modified (n), New (n), Mine (n), kept current as the list and folders change
+
+## 1.1.12 (2026-12-13)
+- A mod with unreleased changelog lines no longer counts as new
+- New only and the lime green names now mean the same: never run, or a new version
+- Catalog downloads show the most downloaded release, not a total that counts every update
+- Force Steam update in a Workshop mod's menu: downloads it, else subscribes again
+
+## 1.1.11 (2026-12-12)
+- A mod new or updated since the game last ran with it shows in lime green
+- The publish report lists mods without blank lines between them
+- Mod list gets New only (the lime green mods) and Mine only filters; the details pane ends level with the list
+
+## 1.1.10 (2026-12-12)
+- Publish is disabled for a private (never to be released) mod
+- The private-mod checkbox sits in the Edit Properties footer
+- Clicking the only selected mod in the list deselects it
+
 ## 1.1.9 (2026-12-11)
 - Publish warns when the filled-in description is over Steam's 8000-byte limit
 - Select several mods and Publish them in one run, after a scan lists any problems; a failure offers retry, skip or cancel

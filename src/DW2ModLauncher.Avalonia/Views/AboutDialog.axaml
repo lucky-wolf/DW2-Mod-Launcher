@@ -36,6 +36,7 @@
         <Button Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{Binding L[CreateBugReport]}"
                 Command="{Binding CreateBugReportCommand}" ToolTip.Tip="{Binding L[CreateBugReportTooltip]}" />
       </Grid>
+      <CheckBox IsChecked="{Binding BugReportIncludesSave}" Content="{Binding L[BugReportIncludeSave]}" ToolTip.Tip="{Binding L[BugReportIncludeSaveTooltip]}" />
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding L[AboutDisclaimer]}" />
     </StackPanel>
     <Border Grid.Row="1" Background="{StaticResource Dw2Void}" Padding="16,12">

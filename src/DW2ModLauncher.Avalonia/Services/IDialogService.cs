@@ -14,13 +14,27 @@ namespace DW2ModLauncher.Avalonia.Services
     }
 
     /// <summary>Where one step of a multi-step job stands.</summary>
-    public enum StepState { Waiting, Running, Done, Failed }
+    public enum StepState { Waiting, Running, Done, Failed, None, NotApplicable }
 
     /// <summary>An open steps box. Call <see cref="Set"/> on the UI thread.</summary>
     public interface IStepsHandle : IDisposable
     {
         void Set(int index, StepState state);
         /// <summary>Takes the Cancel button away (and keeps it away) once nothing left can be cancelled.</summary>
+        void HideCancel();
+    }
+
+    /// <summary>The columns of the batch publish grid, after the mod's name and before its version.</summary>
+    public enum BatchColumn { Check, Steam, GitHub }
+
+    /// <summary>An open batch publish grid: one row per mod, a column each for the check, the Steam upload and the GitHub release. Call on the UI thread.</summary>
+    public interface IBatchGridHandle : IDisposable
+    {
+        void Set(int row, BatchColumn column, StepState state);
+        void SetVersion(int row, string version);
+        /// <summary>The run is over: the grid stays up as the summary, its one button now reading <paramref name="okText"/>; completes when the author closes it.</summary>
+        Task WaitForOkAsync(string okText);
+        /// <summary>Takes the Cancel button away once nothing left can be cancelled.</summary>
         void HideCancel();
     }
 
@@ -53,6 +67,9 @@ namespace DW2ModLauncher.Avalonia.Services
         /// <summary>The entered text (never blank), or null if the user cancelled. <paramref name="hint"/> turns the text typed so far into a note shown under the box.</summary>
         Task<string> PromptTextAsync(string title, string label, string initial, string okText, string cancelText, Func<string, string> hint, IList<string> choices = null, Func<string, bool> isInvalid = null, bool secret = false);
         /// <summary>The rename prompt: a title box and a folder box (the folder follows the title until edited). { title, folder }, or null if the user cancelled.</summary>
+        /// <summary>The language and the name of a new translation Mod, asked together. Returns { language text, name }, or null if cancelled.</summary>
+        Task<string[]> PromptTranslationModAsync(string title, string languageLabel, IList<string> languages, string nameLabel, Func<string, bool> languageInvalid, Func<string, string> languageHint, Func<string, string> nameHint);
+
         Task<string[]> PromptRenameAsync(string title, string intro, string titleLabel, string folderLabel, string initialTitle, string initialFolder, Func<string, string> folderFor, Func<string, string> hint, Func<string, bool> folderInvalid);
         /// <summary>Checks off topic tags from <paramref name="known"/> (the <paramref name="selected"/> ones start checked) and lets new ones be typed in (see TagPickerDialog); null if the user cancelled.</summary>
         Task<Views.TagSelection> PickTagsAsync(string title, string note, string placeholder, IList<string> known, IList<string> selected, string addText);
@@ -82,6 +99,11 @@ namespace DW2ModLauncher.Avalonia.Services
         /// (all start waiting); dispose the result to close it. Cancel behaves as in <see cref="ShowBusy"/>.
         /// </summary>
         IStepsHandle ShowSteps(IReadOnlyList<string> labels, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel);
+        /// <summary>
+        /// Shows a modal grid for a batch publish: one row per name in <paramref name="names"/>, with the five <paramref name="headers"/> (name, check, Steam,
+        /// GitHub, version). Every mark starts empty; dispose the result to close it. Cancel behaves as in <see cref="ShowBusy"/>.
+        /// </summary>
+        IBatchGridHandle ShowBatchGrid(IReadOnlyList<string> names, IReadOnlyList<string> headers, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel);
         /// <summary>
         /// Shows a modal progress bar with a Cancel button that cancels <paramref name="cancel"/>; dispose the result to close it.
         /// </summary>

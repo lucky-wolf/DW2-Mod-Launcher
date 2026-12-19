@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Windows.Input;
 using Avalonia.Media.Imaging;
@@ -31,6 +32,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             Mod = mod;
             thumbnail = null;
             thumbnailLoaded = false;
+            unreleasedCount = null;
             Raise(string.Empty);
         }
 
@@ -39,32 +41,56 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsMatch { get { return isMatch; } set { Set(ref isMatch, value); } }
 
         /// <summary>True when the row passes the filter: a blank needle matches all; otherwise name, author, source or folder name must contain it.</summary>
-        public bool Matches(string needle, bool localOnly, bool modifiedOnly = false)
+        public bool Matches(string needle, bool localOnly, bool modifiedOnly = false, bool newOnly = false, bool ownOnly = false)
         {
             if (localOnly && Mod.IsWorkshop) return false;
             if (modifiedOnly && !IsModified) return false;
+            if (newOnly && !IsNew) return false;
+            if (ownOnly && !IsOwnMod) return false;
             if (string.IsNullOrEmpty(needle)) return true;
             foreach (string field in new[] { Name, Author, Source, Mod.IsWorkshop ? null : Path.GetFileName(Mod.Folder ?? "") })
                 if (field != null && field.IndexOf(needle, System.StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
             return false;
         }
         /// <summary>A local mod with files changed since its last publish on a channel that is on (the same test as the list's gold dots), or one never published to Steam while Steam is on (unreleased). A mod marked never-publish is neither (its statuses are NotApplicable).</summary>
-        public bool IsModified { get { return !Mod.IsWorkshop && ((SteamOn != null && SteamOn() && (Mod.PublishStatus == PublishStatus.Changed || Mod.PublishStatus == PublishStatus.Unpublished)) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
+        public bool IsModified { get { return !Mod.IsWorkshop && !IsFromCatalog && ((SteamOn != null && SteamOn() && (Mod.PublishStatus == PublishStatus.Changed || Mod.PublishStatus == PublishStatus.Unpublished)) || (GitHubOn != null && GitHubOn() && Mod.GitHubStatus == PublishStatus.Changed)); } }
+        /// <summary>The game has never run with this mod (no played version on record, set by the list's MarkUpdatedRows). A mod without a version cannot be tracked, so it is never new.</summary>
+        public bool NeverPlayed { get { return neverPlayed; } set { if (Set(ref neverPlayed, value)) Raise(nameof(IsNew)); } }
+        private bool neverPlayed;
+        /// <summary>New to the player: the game has never run with the mod, or not with this version. The one test behind both the lime green name and the New only filter.</summary>
+        public bool IsNew { get { return NeverPlayed || UpdatedSincePlayed; } }
+        /// <summary>The player's Author setting, read live; what makes a local mod "mine".</summary>
+        public System.Func<string> AuthorName { get; set; }
+        /// <summary>A local mod that is the player's own (see <see cref="Core.Services.Catalog.CatalogAutoUpdate.IsOwn"/>).</summary>
+        public bool IsOwnMod { get { return !Mod.IsWorkshop && Core.Services.Catalog.CatalogAutoUpdate.IsOwn(Mod, AuthorName?.Invoke()); } }
         public ICommand ToggleCommand { get; }
 
         public string Name { get { return Mod.DisplayName ?? Mod.Id ?? "Unknown"; } }
         /// <summary>Where the mod lives, as the folder name under the mods folder;the subtitle under the source (local mods only), so same-named copies (XL, XL.bak) can be told apart.</summary>
-        public string FolderPath { get { return Mod.IsWorkshop || string.IsNullOrWhiteSpace(Mod.Folder) ? "" : ModDetails.SourceText(Mod, managedModsRoot); } }
+        /// <summary>The mod's folder under the mods folder, shown under "Local" for a local mod; not for a Workshop copy or a mod from GitHub, where the folder says nothing worth showing.</summary>
+        public string FolderPath { get { return Mod.IsWorkshop || IsFromCatalog || string.IsNullOrWhiteSpace(Mod.Folder) ? "" : ModDetails.SourceText(Mod, managedModsRoot); } }
+        private bool IsFromCatalog { get { return !Mod.IsWorkshop && !IsOwnMod && FromCatalog != null && FromCatalog(Mod); } }
         public bool HasFolderPath { get { return FolderPath.Length > 0; } }
-        public string Source { get { return Mod.SourceName ?? ""; } }
+        /// <summary>Whether the launcher has a record of this local mod coming from the mod catalog (see CatalogInstalls).</summary>
+        public Func<ModInfo, bool> FromCatalog { get; set; }
+
+        /// <summary>Where the mod came from, for the Source column: a local mod by someone else that the launcher took from the mod catalog says "Mod Catalog" instead of "Local".</summary>
+        public string Source
+        {
+            get
+            {
+                if (IsFromCatalog && Strings != null) return Strings("SourceCatalog");
+                return Mod.SourceName ?? "";
+            }
+        }
         public string Author { get { return Mod.Author ?? ""; } }
 
         /// <summary>Whether the Steam Workshop is a publishing channel the player uses (the Use Steam setting); the Steam dot shows only then. Read live, so a settings change needs only RefreshPublishState.</summary>
         public System.Func<bool> SteamOn { get; set; }
         /// <summary>Whether GitHub is a publishing channel the player uses (the Publish to GitHub setting); the GitHub dot shows only then, and only for a mod that names a release repository.</summary>
         public System.Func<bool> GitHubOn { get; set; }
-        private bool UseSteam { get { return SteamOn != null && SteamOn(); } }
-        private bool UseGitHub { get { return GitHubOn != null && GitHubOn() && Mod.GitHubStatus != PublishStatus.NotApplicable; } }
+        private bool UseSteam { get { return !IsFromCatalog && SteamOn != null && SteamOn(); } }
+        private bool UseGitHub { get { return !IsFromCatalog && GitHubOn != null && GitHubOn() && Mod.GitHubStatus != PublishStatus.NotApplicable; } }
 
         // The first dot beside a mod's name is its Steam Workshop state, the second its GitHub state. Gold: the folder differs from the last publish to that channel.
         // Green: it matches. Gray: Steam, never published; GitHub, a release repository is named but no release was recorded here (tracked from the next one).
@@ -109,6 +135,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
         public bool HasUnreleasedCount { get { return UnreleasedCount > 0; } }
+
+        private string compatIssueTip;
+        /// <summary>What the "Compatible with" list of an own mod still has open (hooks overlapping another mod's that are not marked, or marks gone stale), for the warning icon's tooltip; null when nothing is.</summary>
+        public string CompatIssueTip { get { return compatIssueTip; } set { if (Set(ref compatIssueTip, value)) Raise(nameof(HasCompatIssue)); } }
+        public bool HasCompatIssue { get { return !string.IsNullOrEmpty(compatIssueTip); } }
         public string UnreleasedCountText { get { return "(" + UnreleasedCount.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"; } }
 
         /// <summary>Whether the player trusts a mod (the mod, and the key its files verify against, or null): the launcher's own trust test, read live.</summary>
@@ -167,7 +198,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsVisUnlisted { get { return Mod.Visibility == DW2ModLauncher.Core.Services.Publishing.ModVisibility.Unlisted; } }
         /// <summary>A local mod that was never published gets a cloud-with-slash instead, so the column is never empty for a mod we know about.</summary>
         public bool IsNotPublished { get { return Mod.PublishStatus == PublishStatus.Unpublished; } }
-        public bool HasVisibility { get { return Mod.Visibility.HasValue || IsNotPublished; } }
+        /// <summary>The Steam visibility mark is for the player's own mods; someone else's mod (a catalog download) says nothing about it.</summary>
+        public bool HasVisibility { get { return IsOwnMod && (Mod.Visibility.HasValue || IsNotPublished); } }
         public string VisibilityTip
         {
             get
@@ -242,6 +274,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
         public bool IsConflict { get { return healthSeverity == 3; } }
+        private bool updatedSincePlayed;
+        /// <summary>The mod's version differs from the one the game last ran with (its name is drawn in lime green until the game runs with it).</summary>
+        public bool UpdatedSincePlayed { get { return updatedSincePlayed; } set { if (Set(ref updatedSincePlayed, value)) Raise(nameof(IsNew)); } }
         public bool IsCaution { get { return healthSeverity == 2; } }
         public bool IsOk { get { return healthSeverity == 1; } }
 

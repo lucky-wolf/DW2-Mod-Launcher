@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DW2ModLauncher.Avalonia.Views.TranslationModDialog"
+        SizeToContent="Height" Width="520"
+        WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
+  <StackPanel Margin="20" Spacing="8">
+    <TextBlock Name="LanguageLabel" TextWrapping="Wrap" />
+    <ComboBox Name="LanguageBox" IsEditable="True" HorizontalAlignment="Stretch" />
+    <TextBlock Name="LanguageHint" Classes="muted" TextWrapping="Wrap" />
+    <TextBlock Name="NameLabel" Margin="0,8,0,0" />
+    <TextBox Name="NameBox" />
+    <TextBlock Name="NameHint" Classes="muted" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,10,0,0">
+      <Button Name="OkButton" MinWidth="90" />
+      <Button Name="CancelButton" IsCancel="True" MinWidth="90" />
+    </StackPanel>
+  </StackPanel>
+</Window>
