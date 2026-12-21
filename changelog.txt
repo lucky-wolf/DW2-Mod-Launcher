@@ -3,6 +3,7 @@
 - A GitHub release that fails on a passing error (HTTP 500, a dropped connection) is tried up to three times before it counts as failed
 - A mod that is up to date on Steam but not on GitHub offers Finish GitHub release, in its details and right-click menu
 - The About window has a Copy Mod List button under Problem Reports, which copies the enabled mods to the clipboard in load order
+- Added a Brazilian Portuguese (pt-BR) translation of the whole launcher, including its text inside the game
 
 ## 1.1.20 (2026-12-18)
 - The details panel of a Workshop mod that has a newer version on Steam says "Steam update available:" in its header, with a Force update button that does what Force Steam update in the right-click menu does
