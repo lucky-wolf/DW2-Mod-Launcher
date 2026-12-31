@@ -49,6 +49,13 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 result.Outcome = ReleaseOutcome.Created;
                 return result;
             }
+            if (host.IsDraft(repo, package.Tag))
+            {
+                host.DeleteDraft(repo, package.Tag);
+                host.Create(repo, package);
+                result.Outcome = ReleaseOutcome.Created;
+                return result;
+            }
             string released = host.DownloadZip(repo, package.Tag, Path.Combine(workFolder, "Released"));
             List<string> differences = ReleasePackager.Differences(released, contentFolder);
             if (differences.Count == 0)

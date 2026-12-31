@@ -105,6 +105,7 @@
               <Separator IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[PublishMenu]}" Command="{Binding PublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
               <MenuItem Header="{Binding L[RepublishMenu]}" Command="{Binding RepublishCommand}" IsVisible="{Binding SelectedIsOwn}" />
+              <MenuItem Header="{Binding L[FinishGitHubRelease]}" Command="{Binding FinishGitHubCommand}" IsVisible="{Binding SelectedNeedsGitHubRelease}" ToolTip.Tip="{Binding L[FinishGitHubReleaseTooltip]}" />
               <MenuItem Header="{Binding L[MarkUpToDate]}" Command="{Binding MarkUpToDateCommand}" IsVisible="{Binding SelectedIsOwn}" ToolTip.Tip="{Binding L[MarkUpToDateTooltip]}" />
             </ContextMenu>
           </ListBox.ContextMenu>
@@ -240,6 +241,8 @@
           <SelectableTextBlock Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailSource}" />
           <SelectableTextBlock IsVisible="{Binding HasPublishState}" Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailPublishState}" ToolTip.Tip="{Binding DetailPublishTip}" />
           <SelectableTextBlock IsVisible="{Binding HasVisibility}" Foreground="{StaticResource Dw2Muted}" TextWrapping="Wrap" Text="{Binding DetailVisibility}" />
+          <!-- Steam has this version and GitHub does not. -->
+          <Button IsVisible="{Binding SelectedNeedsGitHubRelease}" Content="{Binding L[FinishGitHubRelease]}" Command="{Binding FinishGitHubCommand}" Padding="10,2" Foreground="{StaticResource Dw2Gold}" ToolTip.Tip="{Binding L[FinishGitHubReleaseTooltip]}" />
           <!-- A newer version of this Workshop mod is on Steam: the same action as Force Steam update in the right-click menu. -->
           <StackPanel IsVisible="{Binding HasSteamUpdate}" Orientation="Horizontal" Spacing="8">
             <TextBlock VerticalAlignment="Center" Foreground="{StaticResource Dw2Muted}" Text="{Binding L[SteamUpdateLine]}" />
