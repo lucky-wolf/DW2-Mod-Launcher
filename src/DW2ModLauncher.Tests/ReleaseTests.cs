@@ -272,6 +272,16 @@ namespace DW2ModLauncher.Tests
         }
 
         [Fact]
+        public void Host_IsTransient_RetriesServerAndNetworkFailuresOnly()
+        {
+            Assert.True(GitHubReleaseHost.IsTransient("Creating release x-v1 in o/r failed: HTTP 500 (https://api.github.com/repos/o/r/releases/1)"));
+            Assert.True(GitHubReleaseHost.IsTransient("An existing connection was forcibly closed by the remote host."));
+            Assert.False(GitHubReleaseHost.IsTransient("gh is not logged in to GitHub."));
+            Assert.False(GitHubReleaseHost.IsTransient("HTTP 404: Not Found"));
+            Assert.False(GitHubReleaseHost.IsTransient("HTTP 422: Validation Failed"));
+        }
+
+        [Fact]
         public void Host_ReleaseExists_TellsNotFoundFromRealFailure()
         {
             FakeRunner runner = new FakeRunner();

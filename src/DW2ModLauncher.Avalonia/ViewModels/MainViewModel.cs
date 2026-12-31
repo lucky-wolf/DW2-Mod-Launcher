@@ -134,6 +134,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
             ClearFilterCommand = new RelayCommand(delegate { FilterText = ""; });
             CopyBugSummaryCommand = new RelayCommand(CopyBugSummaryAsync);
+            CopyModListCommand = new RelayCommand(CopyModListAsync);
+            FinishGitHubCommand = new RelayCommand(FinishGitHubReleaseAsync, () => !publishRunning && SelectedNeedsGitHubRelease);
             CreateBugReportCommand = new RelayCommand(CreateBugReportAsync);
             OpenSteamPageCommand = new RelayCommand(OpenSteamPage, () => SteamPageId(selectedRow) != null);
             OpenGuideCommand = new RelayCommand(OpenGuide, () => selectedRow != null && selectedRow.Mod.DocsUrl != null);
@@ -208,6 +210,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public RelayCommand ClearFilterCommand { get; }
         /// <summary>Puts a short bug-report summary (versions, mods, the telling log lines) on the clipboard.</summary>
         public RelayCommand CopyBugSummaryCommand { get; }
+        public RelayCommand CopyModListCommand { get; }
+        public RelayCommand FinishGitHubCommand { get; }
         /// <summary>Zips the recent logs with the summary into the Downloads folder and opens it, for posting in the Discord mods channel.</summary>
         public RelayCommand CreateBugReportCommand { get; }
         public RelayCommand HookReportCommand { get; }
@@ -1616,6 +1620,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             selectedRow.RefreshPublishState();
             ReapplyModifiedFilter();
             MarkUpToDateCommand.RaiseCanExecuteChanged();
+            RaiseFinishGitHub();
             DetailPublishState = ModDetails.PublishStatusShort(mod, key => T(key));
             DetailPublishTip = ModDetails.PublishStatusTooltip(mod, key => T(key));
             DetailVisibility = VisibilityLine(mod);
@@ -1910,6 +1915,22 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             {
                 Logger.LogException("Copy bug report summary", ex);
                 await Dialogs.ShowMessageAsync(T("BugReportFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
+            }
+        }
+
+        /// <summary>The enabled mods, one per line in load order, on the clipboard.</summary>
+        private async Task CopyModListAsync()
+        {
+            try
+            {
+                IEnumerable<string> lines = OrderedEnabledMods().Select(m => (m.DisplayName ?? m.Id) + (string.IsNullOrEmpty(m.Version) ? "" : " " + m.Version));
+                await Dialogs.CopyTextAsync(string.Join(Environment.NewLine, lines));
+                await Dialogs.ShowMessageAsync(T("ModListCopied"), "DW2 Mod Launcher");
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Copy mod list", ex);
+                await Dialogs.ShowMessageAsync(T("ModListCopyFailed", ("Problem", ex.Message)), "DW2 Mod Launcher");
             }
         }
 
@@ -2957,6 +2978,10 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             public bool Published;
             public bool NeedsAttention;
             public string Text;
+            /// <summary>Steam took the upload but the GitHub release failed: only the release is left to do, with <see cref="ReleaseId"/>.</summary>
+            public bool ReleaseFailed;
+            public string ReleaseId;
+            public bool ReplaceApproved;
             public static PublishOutcome Stopped() { return new PublishOutcome(); }
             public static PublishOutcome Failure(string text) { return new PublishOutcome { Text = text, NeedsAttention = true }; }
         }
@@ -3339,7 +3364,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 steps?.Dispose();
                 steps = null;
                 string url = "https://steamcommunity.com/sharedfiles/filedetails/?id=" + result.WorkshopId.Value;
-                string message = T("PublishCapturedIdMessage", ("Id", result.WorkshopId.Value), ("Url", url));
+                string message = batch ? "" : T("PublishCapturedIdMessage", ("Id", result.WorkshopId.Value), ("Url", url));
                 if (release != null) message += "\n\n" + release.Text;
                 if (result.NeedsWorkshopAgreement) message += "\n\n" + T("PublishNeedsWorkshopAgreement");
                 string linkReport = SteamLinkReport(result, linkPlan, AllMods.ToList());
@@ -3356,7 +3381,15 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 string workshopId = result.WorkshopId.Value.ToString();
                 bool hasWarnings = (release != null && release.NeedsAttention) || result.NeedsWorkshopAgreement || result.LinkProblems.Count > 0 || linkPlan.Unlinkable.Count > 0 || stampProblem != null || recordProblem != null || carryOver.Problems.Count > 0
                     || (requested.HasValue && actual.HasValue && actual != requested);
-                if (batch) return new PublishOutcome { Published = true, NeedsAttention = hasWarnings, Text = hasWarnings ? message : null };
+                if (batch) return new PublishOutcome
+                {
+                    Published = true,
+                    NeedsAttention = hasWarnings,
+                    Text = hasWarnings ? message.Trim() : null,
+                    ReleaseFailed = release != null && release.Failed,
+                    ReleaseId = releaseId,
+                    ReplaceApproved = replaceApproved
+                };
                 switch (LauncherSettings.OpenSteamPageAfterPublish)
                 {
                     case OpenSteamPageAfterPublish.Always:
@@ -3439,6 +3472,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             RenameModCommand.RaiseCanExecuteChanged();
             NewIdentityCommand.RaiseCanExecuteChanged();
             MarkUpToDateCommand.RaiseCanExecuteChanged();
+            RaiseFinishGitHub();
             ModSettingsCommand.RaiseCanExecuteChanged();
             RaiseGroupTooltips();
         }
@@ -3457,7 +3491,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>
         /// Publishes every picked mod with the choices its Publish dialog would open with, without showing any dialog. All of them are scanned first
         /// (what the dialog would warn or ask about, plus the mod list's own warnings and errors); one problem anywhere and nothing is published, the
-        /// problems are listed, and the author deals with them first. A failure while publishing stops the run, since the next mod would most likely fail the same way.
+        /// problems are listed, and the author deals with them first. A failure while publishing does not stop the run; the grid lists it at the end and offers to retry.
         /// </summary>
         private async Task PublishBatchAsync(bool republish = false)
         {
@@ -3525,10 +3559,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 }
                 if (problems.Count > 0)
                 {
-                    progress.Dispose();
-                    progress = null;
                     SetStatus(T("BatchPublishAborted"));
-                    await Dialogs.ShowMessageAsync(T("BatchPublishProblems", ("Problems", string.Join("\n\n", problems))), T("PublishTitle"));
+                    await progress.WaitForChoiceAsync(T("BatchPublishProblems", ("Problems", string.Join("\n\n", problems))), null, T("Close"));
                     return;
                 }
 
@@ -3539,62 +3571,74 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     progress.Set(planRow[i], BatchColumn.Steam, plans[i].Editor.ToSteam ? StepState.Waiting : StepState.NotApplicable);
                     progress.Set(planRow[i], BatchColumn.GitHub, plans[i].Editor.ToGitHub ? StepState.Waiting : StepState.NotApplicable);
                 }
-                List<string> lines = new List<string>();
-                int done = 0;
-                for (int i = 0; i < plans.Count; i++)
+                PublishOutcome[] results = new PublishOutcome[plans.Count];
+                List<int> pending = Enumerable.Range(0, plans.Count).ToList();
+                // One pass over everything, then one more over what failed for each press of Retry failed. A failure never stops the run or opens a box.
+                while (true)
                 {
-                    PublishPlan plan = plans[i];
-                    string name = NameOf(plan.Mod);
-                    if (cancel.IsCancellationRequested)
+                    foreach (int i in pending)
                     {
-                        lines.Add(T("BatchNotRun", ("Count", plans.Count - i)));
-                        break;
-                    }
-                    PublishOutcome outcome;
-                    // A failure is offered again on the spot: Retry tries this mod once more, Skip leaves it and carries on with the next, Cancel ends the run here.
-                    int choice = 0;
-                    while (true)
-                    {
+                        if (cancel.IsCancellationRequested) break;
+                        PublishPlan plan = plans[i];
+                        string name = NameOf(plan.Mod);
                         SetStatus(T("BatchPublishRunning", ("Mod", name), ("Index", i + 1), ("Total", plans.Count)));
                         await LetUiPaintAsync();
-                        try { outcome = await RunPublishAsync(plan, true, cancel, new RowSteps(progress, planRow[i])); }
+                        RowSteps steps = new RowSteps(progress, planRow[i]);
+                        try
+                        {
+                            results[i] = results[i] != null && results[i].ReleaseFailed
+                                ? await RetryReleaseAsync(plan, results[i], steps)
+                                : await RunPublishAsync(plan, true, cancel, steps);
+                        }
                         catch (Exception ex)
                         {
                             Logger.LogException("Publish " + name + " in a batch", ex);
-                            outcome = PublishOutcome.Failure(ex.Message);
+                            PublishOutcome before = results[i];
+                            results[i] = PublishOutcome.Failure(ex.Message);
+                            if (before != null && before.ReleaseFailed) { before.Text = ex.Message; results[i] = before; }
                         }
-                        if (outcome.Published) break;
-                        if (plan.Editor.ToSteam) progress.Set(planRow[i], BatchColumn.Steam, StepState.Failed);
-                        if (cancel.IsCancellationRequested) { choice = 2; break; }
-                        string failure = T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus")));
-                        choice = await Dialogs.ChooseAsync(failure, T("PublishTitle"), new[] { T("ReleaseRetry"), T("BatchSkip"), T("Cancel") });
-                        if (choice != 0) break;
+                        if (!results[i].Published && plan.Editor.ToSteam) progress.Set(planRow[i], BatchColumn.Steam, StepState.Failed);
+                        if (!results[i].Published && !plan.Editor.ToSteam) progress.Set(planRow[i], BatchColumn.GitHub, StepState.Failed);
                     }
-                    if (outcome.Published)
+
+                    List<int> failed = new List<int>();
+                    List<string> lines = new List<string>();
+                    int done = 0, notRun = 0;
+                    for (int i = 0; i < plans.Count; i++)
                     {
-                        done++;
-                        if (outcome.Text != null) lines.Add(outcome.Text);
-                        continue;
+                        PublishOutcome outcome = results[i];
+                        string name = NameOf(plans[i].Mod);
+                        if (outcome == null) { notRun++; continue; }
+                        if (!outcome.Published)
+                        {
+                            failed.Add(i);
+                            lines.Add(T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus"))));
+                            continue;
+                        }
+                        if (outcome.ReleaseFailed) failed.Add(i);
+                        else done++;
+                        if (outcome.Text != null) lines.Add(T("BatchProblemLine", ("Mod", name), ("Problem", outcome.Text)));
                     }
-                    if (choice == 1)
+                    if (notRun > 0) lines.Add(T("BatchNotRun", ("Count", notRun)));
+                    foreach (string name in skipped) lines.Add(T("BatchSkippedLine", ("Mod", name)));
+                    string summary = T("BatchPublishDoneStatus", ("Done", done), ("Total", plans.Count));
+                    Refresh();
+                    SetStatus(summary);
+                    if (lines.Count > 0) summary += "\n\n" + string.Join("\n\n", lines);
+                    // The grid stays up with every mark as it ended; it closes only when the author says so.
+                    string retry = failed.Count > 0 ? T("BatchRetryFailed", ("Count", failed.Count)) : null;
+                    if (!await progress.WaitForChoiceAsync(summary, retry, T("Close"))) break;
+
+                    pending = failed;
+                    cancel = new CancellationTokenSource();
+                    progress.Resume(T("Cancel"), cancel);
+                    foreach (int i in pending)
                     {
-                        lines.Add(T("BatchSkippedAfterFailureLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus"))));
-                        continue;
+                        bool releaseOnly = results[i].ReleaseFailed;
+                        if (!releaseOnly && plans[i].Editor.ToSteam) progress.Set(planRow[i], BatchColumn.Steam, StepState.Waiting);
+                        if (plans[i].Editor.ToGitHub) progress.Set(planRow[i], BatchColumn.GitHub, StepState.Waiting);
                     }
-                    lines.Add(T("BatchFailedLine", ("Mod", name), ("Problem", outcome.Text ?? T("PublishCancelledStatus"))));
-                    if (i + 1 < plans.Count) lines.Add(T("BatchNotRun", ("Count", plans.Count - i - 1)));
-                    break;
                 }
-                foreach (string name in skipped) lines.Add(T("BatchSkippedLine", ("Mod", name)));
-                bool allPublished = lines.Count == 0 && done == plans.Count && !cancel.IsCancellationRequested;
-                Refresh();
-                SetStatus(T("BatchPublishDoneStatus", ("Done", done), ("Total", plans.Count)));
-                // A clean run leaves the grid up as the summary, its button turned to OK; anything else closes it and explains in a message.
-                if (allPublished) await progress.WaitForOkAsync(Dialogs.OkText);
-                progress.Dispose();
-                progress = null;
-                // The grid already showed every mod and version; a summary only appears when something needs reading.
-                if (!allPublished) await Dialogs.ShowMessageAsync(T("BatchPublishSummary", ("Done", done), ("Total", plans.Count), ("List", string.Join("\n", lines))), T("PublishTitle"));
             }
             finally
             {
@@ -3603,6 +3647,81 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 batchRunning = false;
                 publishRunning = false;
                 PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
+            }
+        }
+
+        /// <summary>A batch mod whose Steam upload worked and GitHub release did not: makes just the release, at the version Steam got.</summary>
+        private async Task<PublishOutcome> RetryReleaseAsync(PublishPlan plan, PublishOutcome last, IStepsHandle steps)
+        {
+            ModInfo mod = plan.Mod;
+            // A Republish put mod.json back to the version being worked on; the release is of the version that was sent.
+            string working = null;
+            if (plan.IsRepublish)
+            {
+                working = ModPublishMetadataEditor.Read(mod.ModJsonPath).Version;
+                ModPublishMetadataEditor.WriteVersion(mod.ModJsonPath, plan.RepublishVersion);
+            }
+            ReleaseReport report;
+            try { report = await ReleaseToGitHubAsync(mod, plan.Metadata, mod.ContentRoot ?? mod.Folder, last.ReleaseId, true, steps, last.ReplaceApproved); }
+            finally { if (plan.IsRepublish) RollBackVersion(mod, working, plan.RepublishVersion); }
+            return new PublishOutcome
+            {
+                Published = true,
+                NeedsAttention = report.NeedsAttention,
+                Text = report.NeedsAttention ? report.Text : null,
+                ReleaseFailed = report.Failed,
+                ReleaseId = last.ReleaseId,
+                ReplaceApproved = last.ReplaceApproved
+            };
+        }
+
+        /// <summary>A mod of the player's own whose Steam upload is current while its GitHub release is not: the release is all that is left.</summary>
+        private bool CanFinishGitHubRelease(ModInfo mod)
+        {
+            return mod != null && settings.PublishToGitHub && IsOwnLocal(mod) && mod.PublishStatus == PublishStatus.Current && mod.GitHubStatus != PublishStatus.Current
+                && !string.IsNullOrWhiteSpace(LauncherMetaReader.TryRead(mod, out string _)?.releaseRepo);
+        }
+
+        public bool SelectedNeedsGitHubRelease { get { return SelectedRows.Count <= 1 && CanFinishGitHubRelease(selectedRow?.Mod); } }
+
+        private void RaiseFinishGitHub()
+        {
+            Raise(nameof(SelectedNeedsGitHubRelease));
+            FinishGitHubCommand.RaiseCanExecuteChanged();
+        }
+
+        private async Task FinishGitHubReleaseAsync()
+        {
+            ModInfo mod = selectedRow?.Mod;
+            if (publishRunning || !CanFinishGitHubRelease(mod)) return;
+            publishRunning = true;
+            PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged(); FinishGitHubCommand.RaiseCanExecuteChanged();
+            try
+            {
+                ModPublishMetadata metadata = ModPublishMetadataEditor.Read(mod.ModJsonPath);
+                while (true)
+                {
+                    ReleaseReport report = await ReleaseToGitHubAsync(mod, metadata, mod.ContentRoot ?? mod.Folder, mod.WorkshopId, true);
+                    if (report.Failed)
+                    {
+                        if (await Dialogs.ChooseAsync(report.Text, T("PublishTitle"), new[] { T("ReleaseRetry"), T("Close") }) == 0) continue;
+                    }
+                    else if (report.NeedsAttention) await Dialogs.ShowMessageAsync(report.Text, T("PublishTitle"));
+                    else SetStatus(report.Text);
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogException("Finish the GitHub release of " + mod.DisplayName, ex);
+                await Dialogs.ShowMessageAsync(T("PublishFailed", ("Problem", ex.Message)), T("PublishTitle"));
+            }
+            finally
+            {
+                publishRunning = false;
+                PublishCommand.RaiseCanExecuteChanged(); RepublishCommand?.RaiseCanExecuteChanged();
+                Refresh();
+                RaiseFinishGitHub();
             }
         }
 
@@ -3767,6 +3886,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
+        private const int ReleaseAttempts = 3;
+
         /// <summary>
         /// Makes the mod's GitHub release (ReleasePublisher) behind a busy dialog; reports every expected failure in the result instead of throwing.
         /// <paramref name="afterSteam"/> words a failure as "the Steam upload worked, but...".
@@ -3776,12 +3897,17 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             string name = mod.DisplayName ?? mod.Id ?? "";
             string FailureText(string problem) => T(afterSteam ? "ReleaseFailedSteamDone" : "ReleaseFailed", ("Problem", problem));
             LauncherMeta meta = LauncherMetaReader.TryRead(mod, out string metaError);
+            if (metaError != null || string.IsNullOrWhiteSpace(meta?.releaseRepo)) steps?.Set(1, StepState.Failed);
             if (metaError != null) return new ReleaseReport { Text = FailureText(T("ReleaseLauncherJson", ("Mod", name), ("Problem", metaError))), NeedsAttention = true, Failed = true };
             string repo = (meta?.releaseRepo ?? "").Trim();
             if (repo.Length == 0) return new ReleaseReport { Text = FailureText(T("ReleaseNoRepo", ("Mod", name))), NeedsAttention = true, Failed = true };
             // The folder changed since the Steam upload (its Workshop id was written), so the release gets its own signature.
             string signProblem = SignForPublish(mod, contentFolder, metadata.Version);
-            if (signProblem != null) return new ReleaseReport { Text = FailureText(signProblem), NeedsAttention = true, Failed = true };
+            if (signProblem != null)
+            {
+                steps?.Set(1, StepState.Failed);
+                return new ReleaseReport { Text = FailureText(signProblem), NeedsAttention = true, Failed = true };
+            }
             string work = Path.Combine(UserDataRoot.GetCache(), "Releases");
             try
             {
@@ -3789,17 +3915,35 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 // gh runs off the UI thread; the question about replacing a release is put to the player on it.
                 Func<string, IList<string>, bool> confirmReplace = (tag, differences) =>
                 {
-                    if (replaceApproved) return true; // already agreed to in the publish's overwrite question
+                    if (replaceApproved) return true; // already agreed to in the publish's overwrite question, or on an earlier attempt
                     string list = string.Join("\n", differences.Take(12)) + (differences.Count > 12 ? "\n..." : "");
-                    return global::Avalonia.Threading.Dispatcher.UIThread
+                    replaceApproved = global::Avalonia.Threading.Dispatcher.UIThread
                         .InvokeAsync(() => Dialogs.ConfirmAsync(T("ReleaseReplaceConfirm", ("Tag", tag), ("Differences", list)), "DW2 Mod Launcher", T("Yes"), T("No")))
                         .GetAwaiter().GetResult();
+                    return replaceApproved;
                 };
                 ReleaseResult result;
                 // After a Steam upload the steps box (its second line) is already open; on its own the release gets a busy box.
                 IDisposable busy = steps == null ? Dialogs.ShowBusy(T("ReleaseRunning"), T("PublishTitle"), T("Cancel"), TimeSpan.FromMinutes(10), new CancellationTokenSource()) : null;
                 steps?.Set(1, StepState.Running);
-                try { result = await Task.Run(() => ReleasePublisher.Publish(new GitHubReleaseHost(), repo, contentFolder, work, metadata, meta, workshopId, DateTime.UtcNow, confirmReplace)); }
+                try
+                {
+                    // GitHub answers with a passing error now and then (HTTP 500, a dropped connection): those are tried again before they count.
+                    for (int attempt = 1; ; attempt++)
+                    {
+                        try
+                        {
+                            result = await Task.Run(() => ReleasePublisher.Publish(new GitHubReleaseHost(), repo, contentFolder, work, metadata, meta, workshopId, DateTime.UtcNow, confirmReplace));
+                            break;
+                        }
+                        catch (ReleaseHostException ex) when (attempt < ReleaseAttempts && GitHubReleaseHost.IsTransient(ex.Message))
+                        {
+                            Logger.LogException("GitHub release of " + name + ", attempt " + attempt, ex);
+                            SetStatus(T("ReleaseRetrying", ("Attempt", attempt + 1), ("Total", ReleaseAttempts)));
+                            await Task.Delay(TimeSpan.FromSeconds(5 * attempt));
+                        }
+                    }
+                }
                 finally { busy?.Dispose(); }
                 steps?.Set(1, result.Outcome == ReleaseOutcome.Declined ? StepState.Failed : StepState.Done);
                 string key = result.Outcome == ReleaseOutcome.Created ? "ReleaseCreated"

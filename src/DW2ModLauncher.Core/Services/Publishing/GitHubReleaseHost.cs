@@ -126,6 +126,26 @@ namespace DW2ModLauncher.Core.Services.Publishing
             throw new ReleaseHostException("Looking up release " + tag + " in " + repo + " failed: " + Message(result));
         }
 
+        private static readonly Regex TransientPattern = new Regex(@"HTTP 5\d\d|timeout|timed out|connection (was )?(reset|refused|closed)|forcibly closed|unexpected EOF|TLS handshake|temporar|rate limit|error connecting to", RegexOptions.IgnoreCase);
+
+        /// <summary>Whether a failure reads as GitHub or the network having a bad moment, so the same call may well work shortly.</summary>
+        public static bool IsTransient(string message) { return message != null && TransientPattern.IsMatch(message); }
+
+        /// <summary>True for a release that exists but was never published: an upload that broke off part way.</summary>
+        public bool IsDraft(string repo, string tag)
+        {
+            CheckRepo(repo);
+            ProcessResult result = GhOrThrow("Looking up release " + tag + " in " + repo, "release", "view", tag, "--repo", repo, "--json", "isDraft");
+            return (result.Output ?? "").Replace(" ", "").Contains("\"isDraft\":true");
+        }
+
+        /// <summary>Removes a draft. It has no tag yet, so there is none to clean up.</summary>
+        public void DeleteDraft(string repo, string tag)
+        {
+            CheckRepo(repo);
+            GhOrThrow("Deleting the unfinished release " + tag + " in " + repo, "release", "delete", tag, "--repo", repo, "--yes");
+        }
+
         /// <summary>Whether the repository carries the catalog topic; the catalog only lists mods from repositories that do (or that its owner listed by hand).</summary>
         public bool HasCatalogTopic(string repo)
         {

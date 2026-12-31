@@ -32,8 +32,13 @@ namespace DW2ModLauncher.Avalonia.Services
     {
         void Set(int row, BatchColumn column, StepState state);
         void SetVersion(int row, string version);
-        /// <summary>The run is over: the grid stays up as the summary, its one button now reading <paramref name="okText"/>; completes when the author closes it.</summary>
-        Task WaitForOkAsync(string okText);
+        /// <summary>
+        /// The run is over: the grid stays up with <paramref name="summary"/> under it, a <paramref name="retryText"/> button (none when null) and a
+        /// <paramref name="closeText"/> button. True when the author chose to retry, false when they closed it.
+        /// </summary>
+        Task<bool> WaitForChoiceAsync(string summary, string retryText, string closeText);
+        /// <summary>Back to running after a retry was chosen: the summary and Retry go, the button cancels <paramref name="cancel"/> again.</summary>
+        void Resume(string cancelText, CancellationTokenSource cancel);
         /// <summary>Takes the Cancel button away once nothing left can be cancelled.</summary>
         void HideCancel();
     }

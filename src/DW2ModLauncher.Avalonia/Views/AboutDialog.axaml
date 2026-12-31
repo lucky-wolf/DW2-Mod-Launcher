@@ -26,7 +26,7 @@
         <TextBlock Name="DiscordLink" TextDecorations="Underline" Foreground="{StaticResource Dw2BlueGlow}" />
       </Button>
       <TextBlock Classes="subheading" Margin="0,6,0,-6" Text="{Binding L[AboutProblemReports]}" />
-      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
         <Button Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{Binding L[OpenSaveGameFolder]}"
                 Command="{Binding OpenSaveGameFolderCommand}" ToolTip.Tip="{Binding L[OpenSaveGameFolderTooltip]}" />
         <Button Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{Binding L[OpenLogFolder]}"
@@ -35,6 +35,8 @@
                 Command="{Binding CopyBugSummaryCommand}" ToolTip.Tip="{Binding L[CopyBugSummaryTooltip]}" />
         <Button Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{Binding L[CreateBugReport]}"
                 Command="{Binding CreateBugReportCommand}" ToolTip.Tip="{Binding L[CreateBugReportTooltip]}" />
+        <Button Grid.Row="2" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{Binding L[CopyModList]}"
+                Command="{Binding CopyModListCommand}" ToolTip.Tip="{Binding L[CopyModListTooltip]}" />
       </Grid>
       <CheckBox IsChecked="{Binding BugReportIncludesSave}" Content="{Binding L[BugReportIncludeSave]}" ToolTip.Tip="{Binding L[BugReportIncludeSaveTooltip]}" />
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding L[AboutDisclaimer]}" />

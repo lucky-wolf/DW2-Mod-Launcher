@@ -22,7 +22,8 @@ namespace DW2ModLauncher.Avalonia.Views
         private readonly List<TextBlock> versions = new List<TextBlock>();
         private readonly DispatcherTimer cancelTimer;
         private bool finished;
-        private TaskCompletionSource<bool> okPressed;
+        private TaskCompletionSource<bool> choice;
+        private CancellationTokenSource cancel;
 
         public BatchGridDialog()
         {
@@ -70,13 +71,17 @@ namespace DW2ModLauncher.Avalonia.Views
             double tableWidth = Table.DesiredSize.Width, tableHeight = Table.DesiredSize.Height;
             MinWidth = MaxWidth = Width = Math.Max(520, tableWidth + 48);
             Height = Math.Min(720, tableHeight + 42 + 58);
+            this.cancel = cancel;
             CancelButton.Content = cancelText;
             CancelButton.Click += delegate
             {
-                if (okPressed != null) { finished = true; okPressed.TrySetResult(true); return; }
+                if (choice != null) { choice.TrySetResult(false); return; }
                 CancelButton.IsEnabled = false;
-                cancel.Cancel();
+                this.cancel.Cancel();
             };
+            RetryButton.Click += delegate { choice?.TrySetResult(true); };
+            // The window's own close button means Close once the run is over.
+            Closed += delegate { choice?.TrySetResult(false); };
             cancelTimer = new DispatcherTimer { Interval = cancelAfter };
             cancelTimer.Tick += delegate
             {
@@ -96,17 +101,33 @@ namespace DW2ModLauncher.Avalonia.Views
             versions[row].Text = version;
         }
 
-        public Task WaitForOkAsync(string okText)
+        public Task<bool> WaitForChoiceAsync(string summary, string retryText, string closeText)
         {
             cancelTimer?.Stop();
-            okPressed = new TaskCompletionSource<bool>();
-            CancelButton.Content = okText;
+            choice = new TaskCompletionSource<bool>();
+            SummaryText.Text = summary;
+            SummaryText.IsVisible = !string.IsNullOrEmpty(summary);
+            SummaryText.MaxWidth = Width - 48;
+            RetryButton.Content = retryText;
+            RetryButton.IsVisible = retryText != null;
+            CancelButton.Content = closeText;
             CancelButton.IsEnabled = true;
             CancelButton.IsVisible = true;
-            // The window's own close button now means OK as well.
             finished = true;
-            Closed += delegate { okPressed.TrySetResult(true); };
-            return okPressed.Task;
+            // Taller by what the summary needs, up to the same limit; past that the window scrolls.
+            SummaryText.Measure(new Size(Width - 48, double.PositiveInfinity));
+            Height = Math.Max(Height, Math.Min(720, Table.DesiredSize.Height + SummaryText.DesiredSize.Height + 18 + 42 + 58));
+            return choice.Task;
+        }
+
+        public void Resume(string cancelText, CancellationTokenSource cancel)
+        {
+            this.cancel = cancel;
+            choice = null;
+            finished = false;
+            SummaryText.IsVisible = false;
+            RetryButton.IsVisible = false;
+            CancelButton.Content = cancelText;
         }
 
         public void HideCancel()
