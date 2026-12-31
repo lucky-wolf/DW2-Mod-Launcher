@@ -10,6 +10,8 @@ namespace DW2ModLauncher.Core.Services.Publishing
     /// </summary>
     public class ModPublishResult
     {
+        /// <summary>Steam refused the item or its upload for being asked too often: the same request works after a wait.</summary>
+        public bool RateLimited { get; set; }
         public long? WorkshopId { get; set; }
         public string ErrorMessage { get; set; }
         public bool NeedsWorkshopAgreement { get; set; }

@@ -75,6 +75,8 @@ namespace DW2ModLauncher.Core.Models
         public bool LinkOptionalModsOnSteam { get; set; } = true;
         /// <summary>Publishing also removes the Steam page's dependency links to mods the mod no longer lists. Off by default, so links added by hand on Steam stay.</summary>
         public bool TrimSteamLinks { get; set; }
+        /// <summary>A mod new to the Workshop is published public instead of private: the choice its Publish dialog opens with, and what a batch sends. Off by default.</summary>
+        public bool PublishNewModsPublic { get; set; }
         /// <summary>On launching the game with unsaved mod profile edits: save them without asking (true, default), or ask.</summary>
         public bool AutoSaveProfileOnLaunch { get; set; } = true;
         /// <summary>On exit with unsaved mod profile edits: save them without asking (true, default), or ask.</summary>

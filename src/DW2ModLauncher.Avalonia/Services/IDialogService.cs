@@ -16,14 +16,6 @@ namespace DW2ModLauncher.Avalonia.Services
     /// <summary>Where one step of a multi-step job stands.</summary>
     public enum StepState { Waiting, Running, Done, Failed, None, NotApplicable }
 
-    /// <summary>An open steps box. Call <see cref="Set"/> on the UI thread.</summary>
-    public interface IStepsHandle : IDisposable
-    {
-        void Set(int index, StepState state);
-        /// <summary>Takes the Cancel button away (and keeps it away) once nothing left can be cancelled.</summary>
-        void HideCancel();
-    }
-
     /// <summary>The columns of the batch publish grid, after the mod's name and before its version.</summary>
     public enum BatchColumn { Check, Steam, GitHub }
 
@@ -32,6 +24,8 @@ namespace DW2ModLauncher.Avalonia.Services
     {
         void Set(int row, BatchColumn column, StepState state);
         void SetVersion(int row, string version);
+        /// <summary>Says under the grid why a row is waiting, one line per row; null takes the row's line away.</summary>
+        void SetNotice(int row, string text);
         /// <summary>
         /// The run is over: the grid stays up with <paramref name="summary"/> under it, a <paramref name="retryText"/> button (none when null) and a
         /// <paramref name="closeText"/> button. True when the author chose to retry, false when they closed it.
@@ -99,11 +93,6 @@ namespace DW2ModLauncher.Avalonia.Services
         /// after <paramref name="cancelAfter"/> and, when clicked, cancels <paramref name="cancel"/>.
         /// </summary>
         IDisposable ShowBusy(string message, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel);
-        /// <summary>
-        /// Shows a modal box listing <paramref name="labels"/>, one per step, each with a mark the caller moves through <see cref="IStepsHandle.Set"/>
-        /// (all start waiting); dispose the result to close it. Cancel behaves as in <see cref="ShowBusy"/>.
-        /// </summary>
-        IStepsHandle ShowSteps(IReadOnlyList<string> labels, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel);
         /// <summary>
         /// Shows a modal grid for a batch publish: one row per name in <paramref name="names"/>, with the five <paramref name="headers"/> (name, check, Steam,
         /// GitHub, version). Every mark starts empty; dispose the result to close it. Cancel behaves as in <see cref="ShowBusy"/>.

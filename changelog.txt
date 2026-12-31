@@ -1,5 +1,13 @@
 ## Unreleased
 
+## 1.1.22 (2026-12-31)
+- Publishing one mod shows the same progress screen as several, with Retry for what failed
+- New mod author setting: publish new mods as public (off by default)
+- Publishing waits and tries again when Steam says it is being asked too often
+- Publishing is faster: Steam and GitHub uploads run at the same time, and mods others depend on go first
+- Added a Spanish (es) translation of the launcher & launcher in-game widget
+- Added a Polish (pl) translation of the launcher & launcher in-game widget (h/t slavetti)
+
 ## 1.1.21 (2026-12-31)
 - Publishing several mods: a failure no longer opens a box or closes the progress screen. The run carries on, the screen stays up saying what failed, and Retry failed redoes only that (just the GitHub release when the Steam upload had worked)
 - A GitHub release that fails on a passing error (HTTP 500, a dropped connection) is tried up to three times before it counts as failed
