@@ -21,6 +21,7 @@ namespace DW2ModLauncher.Avalonia.Views
         private readonly List<StepMark[]> marks = new List<StepMark[]>();
         private readonly List<TextBlock> versions = new List<TextBlock>();
         private readonly DispatcherTimer cancelTimer;
+        private readonly SortedDictionary<int, string> notices = new SortedDictionary<int, string>();
         private bool finished;
         private TaskCompletionSource<bool> choice;
         private CancellationTokenSource cancel;
@@ -101,22 +102,35 @@ namespace DW2ModLauncher.Avalonia.Views
             versions[row].Text = version;
         }
 
+        public void SetNotice(int row, string text)
+        {
+            if (text == null) notices.Remove(row);
+            else notices[row] = text;
+            ShowSummary(string.Join("\n", notices.Values));
+        }
+
+        /// <summary>The text under the grid, with the window made taller by what it needs, up to the usual limit; past that it scrolls.</summary>
+        private void ShowSummary(string text)
+        {
+            SummaryText.Text = text;
+            SummaryText.IsVisible = !string.IsNullOrEmpty(text);
+            SummaryText.MaxWidth = Width - 48;
+            SummaryText.Measure(new Size(Width - 48, double.PositiveInfinity));
+            Height = Math.Max(Height, Math.Min(720, Table.DesiredSize.Height + SummaryText.DesiredSize.Height + 18 + 42 + 58));
+        }
+
         public Task<bool> WaitForChoiceAsync(string summary, string retryText, string closeText)
         {
             cancelTimer?.Stop();
             choice = new TaskCompletionSource<bool>();
-            SummaryText.Text = summary;
-            SummaryText.IsVisible = !string.IsNullOrEmpty(summary);
-            SummaryText.MaxWidth = Width - 48;
+            notices.Clear();
             RetryButton.Content = retryText;
             RetryButton.IsVisible = retryText != null;
             CancelButton.Content = closeText;
             CancelButton.IsEnabled = true;
             CancelButton.IsVisible = true;
             finished = true;
-            // Taller by what the summary needs, up to the same limit; past that the window scrolls.
-            SummaryText.Measure(new Size(Width - 48, double.PositiveInfinity));
-            Height = Math.Max(Height, Math.Min(720, Table.DesiredSize.Height + SummaryText.DesiredSize.Height + 18 + 42 + 58));
+            ShowSummary(summary);
             return choice.Task;
         }
 

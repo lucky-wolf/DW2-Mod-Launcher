@@ -38,7 +38,10 @@ namespace DW2ModLauncher.Tests
         [InlineData("en-US", "en")]
         [InlineData("fr-FR", "fr")]
         [InlineData("de-DE", "de")]
-        [InlineData("es-ES", "en")]
+        [InlineData("es-ES", "es")]
+        [InlineData("es-MX", "es")]
+        [InlineData("pl-PL", "pl")]
+        [InlineData("it-IT", "en")]
         public void SettingsStore_FirstRunSpeaksTheSystemLanguageWhenThereIsAPackForIt(string culture, string expected)
         {
             LauncherSettingsStore store = new LauncherSettingsStore(Path.Combine(dir, "s.json"), new CultureInfo(culture));

@@ -28,6 +28,9 @@ namespace DW2ModLauncher.Core.Services.Publishing
         /// <summary>The change note Steam shows for this update (ModChangelog.ChangeNote). Null or blank sends none.</summary>
         public string ChangeNote { get; set; }
         public long? ExistingWorkshopId { get; set; }
+
+        /// <summary>For a new item only: create it and stop, so its id is known before anything is uploaded.</summary>
+        public bool CreateOnly { get; set; }
         /// <summary>Null leaves visibility alone: a new item stays private (Steam's default), an existing one keeps what it has.</summary>
         public ModVisibility? Visibility { get; set; }
         /// <summary>The Workshop ids the item's Steam page should list as dependencies (SteamLinks.Plan). Null leaves the page's dependencies alone; the links are only added once the update itself succeeded.</summary>

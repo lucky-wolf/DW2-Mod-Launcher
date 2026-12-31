@@ -184,7 +184,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private string lastArtFolder;
         private readonly Action<string> rememberArtFolder;
 
-        public PublishDialogViewModel(IDialogService dialogs, LocalizedStrings l, ModInfo mod, ModPublishMetadata metadata, bool isUpdate, ModVisibility? currentVisibility = null, bool propertiesOnly = false, string steamDescription = null, VersionBumpPolicy bumpPolicy = null, string lastArtFolder = null, Action<string> rememberArtFolder = null, string descriptionExtension = null, bool statusExpanded = false, Action<bool> rememberStatusExpanded = null, bool changeNotesExpanded = false, Action<bool> rememberChangeNotesExpanded = null, bool? dependenciesExpanded = null, Action<bool> rememberDependenciesExpanded = null, bool autoUpdateDescription = true, IEnumerable<ModInfo> otherMods = null, IEnumerable<string> knownCatalogTags = null, bool publishToSteam = true, bool publishToGitHub = false, bool githubEnabled = true, bool steamEnabled = true, bool linkOptionalOnSteam = true, HookAnalysis hookAnalysis = null, Func<string, HookAnalysis> analyzeAsVersion = null)
+        public PublishDialogViewModel(IDialogService dialogs, LocalizedStrings l, ModInfo mod, ModPublishMetadata metadata, bool isUpdate, ModVisibility? currentVisibility = null, bool propertiesOnly = false, string steamDescription = null, VersionBumpPolicy bumpPolicy = null, string lastArtFolder = null, Action<string> rememberArtFolder = null, string descriptionExtension = null, bool statusExpanded = false, Action<bool> rememberStatusExpanded = null, bool changeNotesExpanded = false, Action<bool> rememberChangeNotesExpanded = null, bool? dependenciesExpanded = null, Action<bool> rememberDependenciesExpanded = null, bool autoUpdateDescription = true, IEnumerable<ModInfo> otherMods = null, IEnumerable<string> knownCatalogTags = null, bool publishToSteam = true, bool publishToGitHub = false, bool githubEnabled = true, bool steamEnabled = true, bool linkOptionalOnSteam = true, HookAnalysis hookAnalysis = null, Func<string, HookAnalysis> analyzeAsVersion = null, bool publishNewModsPublic = false)
         {
             this.linkOptionalOnSteam = linkOptionalOnSteam;
             this.dialogs = dialogs;
@@ -319,7 +319,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             foreach (ModVisibility v in ModPublisherFactory.SupportedVisibilities())
                 Visibilities.Add(new VisibilityOption { Value = v, Label = v == currentVisibility ? l.Format("VisibilityCurrent", ("Visibility", l[LabelKey(v)])) : l[LabelKey(v)] });
             // New items default to private; updates default to what the item already has on Steam (or unchanged if unknown).
-            visibility = Visibilities.First(o => isUpdate ? o.Value == currentVisibility : o.Value == ModVisibility.Private);
+            visibility = Visibilities.First(o => isUpdate ? o.Value == currentVisibility : o.Value == (publishNewModsPublic ? ModVisibility.Public : ModVisibility.Private));
 
         }
 

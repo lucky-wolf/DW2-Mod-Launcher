@@ -30,12 +30,11 @@ namespace DW2ModLauncher.Avalonia.Services
         // While the settings, publish or Browse window is open it is the window that is not blocked, so dialogs opened from it must belong to it.
         // Owned by the main window instead, a confirm raised from the publish window leaves focus on nothing when it closes,
         // and one raised from Browse (trust, download choices) opens behind it, already blocked, and is answered by nobody.
-        private StepsDialog stepsDialog;
         private BatchGridDialog batchGridDialog;
 
         private Window owner()
         {
-            return (Window)stepsDialog ?? batchGridDialog ?? catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
+            return (Window)batchGridDialog ?? catalogDialog ?? modSettingsDialog ?? publishDialog ?? settingsDialog ?? mainWindow();
         }
 
         public bool IsDialogOpen { get { return mainWindow().OwnedWindows.Count > 0; } }
@@ -206,16 +205,6 @@ namespace DW2ModLauncher.Avalonia.Services
             private readonly BusyDialog dialog;
             public BusyHandle(BusyDialog dialog) { this.dialog = dialog; }
             public void Dispose() { dialog.Finish(); }
-        }
-
-        public IStepsHandle ShowSteps(IReadOnlyList<string> labels, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel)
-        {
-            StepsDialog dialog = new StepsDialog(title, labels, cancelText, cancelAfter, cancel);
-            var shown = dialog.ShowDialog(owner());
-            // Anything opened while it is up (a question, a message) belongs to it, or it would open behind it, already blocked.
-            stepsDialog = dialog;
-            dialog.Closed += delegate { if (stepsDialog == dialog) stepsDialog = null; };
-            return dialog;
         }
 
         public IBatchGridHandle ShowBatchGrid(IReadOnlyList<string> names, IReadOnlyList<string> headers, string title, string cancelText, TimeSpan cancelAfter, CancellationTokenSource cancel)

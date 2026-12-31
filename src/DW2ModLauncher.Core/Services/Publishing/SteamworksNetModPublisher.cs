@@ -108,6 +108,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
                     if (created.m_eResult != EResult.k_EResultOK)
                     {
                         result.ErrorMessage = Describe(stage, created.m_eResult, request, null);
+                        result.RateLimited = created.m_eResult == EResult.k_EResultRateLimitExceeded;
                         Logger.Log("Workshop publish failed", result.ErrorMessage);
                         return result;
                     }
@@ -117,6 +118,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 // Known as soon as Steam creates the item, so even a failed upload below leaves the
                 // caller able to retry as an update instead of creating a duplicate.
                 result.WorkshopId = (long)fileId.m_PublishedFileId;
+                if (request.CreateOnly) return result;
 
                 stage = "preparing the update (SteamUGC.StartItemUpdate)";
                 UGCUpdateHandle_t update = SteamUGC.StartItemUpdate((AppId_t)appId, fileId);
@@ -143,6 +145,7 @@ namespace DW2ModLauncher.Core.Services.Publishing
                 if (submitted.m_eResult != EResult.k_EResultOK)
                 {
                     result.ErrorMessage = Describe(stage, submitted.m_eResult, request, fileId);
+                    result.RateLimited = submitted.m_eResult == EResult.k_EResultRateLimitExceeded;
                     Logger.Log("Workshop publish failed", result.ErrorMessage);
                     return result;
                 }

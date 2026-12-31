@@ -42,6 +42,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                     AutoUpdateDescription = autoUpdateDescription,
                     LinkOptionalModsOnSteam = linkOptionalMods,
                     TrimSteamLinks = trimSteamLinks,
+                    PublishNewModsPublic = publishNewModsPublic,
                     OpenSteamPageAfterPublish = openSteamPage,
                     PublishToGitHub = publishToGitHub,
                     SignMods = signMods,
@@ -55,6 +56,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 AutoUpdateDescription = keep.AutoUpdateDescription;
                 LinkOptionalMods = keep.LinkOptionalModsOnSteam;
                 TrimSteamLinks = keep.TrimSteamLinks;
+                PublishNewModsPublic = keep.PublishNewModsPublic;
                 OpenSteamPageIndex = (int)keep.OpenSteamPageAfterPublish;
                 PublishToGitHub = keep.PublishToGitHub;
                 SignMods = keep.SignMods;
@@ -321,6 +323,9 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         private bool linkOptionalMods = true;
         /// <summary>Publishing also links a mod's optional dependencies on its Steam page.</summary>
         public bool LinkOptionalMods { get { return linkOptionalMods; } set { Set(ref linkOptionalMods, value); } }
+        private bool publishNewModsPublic;
+        /// <summary>A mod new to the Workshop is published public instead of private.</summary>
+        public bool PublishNewModsPublic { get { return publishNewModsPublic; } set { Set(ref publishNewModsPublic, value); } }
         private bool trimSteamLinks;
         /// <summary>Publishing removes Steam dependency links the mod no longer lists.</summary>
         public bool TrimSteamLinks { get { return trimSteamLinks; } set { Set(ref trimSteamLinks, value); } }
@@ -505,6 +510,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             AutoUpdateDescription = s.AutoUpdateDescription;
             LinkOptionalMods = s.LinkOptionalModsOnSteam;
             TrimSteamLinks = s.TrimSteamLinks;
+            PublishNewModsPublic = s.PublishNewModsPublic;
             OpenSteamPageIndex = (int)s.OpenSteamPageAfterPublish;
             AutoSaveProfileOnExit = s.AutoSaveProfileOnExit;
             AutoSaveProfileOnLaunch = s.AutoSaveProfileOnLaunch;
@@ -607,6 +613,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             s.AutoUpdateDescription = autoUpdateDescription;
             s.LinkOptionalModsOnSteam = linkOptionalMods;
             s.TrimSteamLinks = trimSteamLinks;
+            s.PublishNewModsPublic = publishNewModsPublic;
             if (pathsSame)
             {
                 main.SaveSettings();
