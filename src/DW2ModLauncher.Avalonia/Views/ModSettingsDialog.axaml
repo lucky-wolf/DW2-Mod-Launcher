@@ -121,10 +121,12 @@
           </Button>
         </Grid>
         <TextBlock IsVisible="{Binding ShowDescription}" Text="{Binding Description}" TextWrapping="Wrap" FontSize="12" Opacity="0.75" Margin="0,0,16,4" />
-        <ContentControl IsVisible="{Binding ShowLadder}" Content="{Binding Ladder}" ContentTemplate="{StaticResource LadderTemplate}" />
         <!-- Runs of ordinary fields share the two-column grid; a choice drawn as radio buttons is a full-width block of its own. -->
         <ItemsControl IsVisible="{Binding ShowFieldList}" ItemsSource="{Binding Blocks}">
           <ItemsControl.DataTemplates>
+            <DataTemplate x:DataType="vm:LadderViewModel">
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LadderTemplate}" />
+            </DataTemplate>
             <DataTemplate x:DataType="vm:FieldRunViewModel">
               <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldTemplate}">
                 <ItemsControl.ItemsPanel>

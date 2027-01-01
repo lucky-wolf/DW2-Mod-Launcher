@@ -75,7 +75,7 @@ namespace DW2ModLauncher.Core.Models
     }
 
     /// <summary>
-    /// A group drawn as a ladder matrix: one row per field, one column per option. Every field of the group is an enum; the columns are the longest option list, and a field with fewer options
+    /// A group drawn with a ladder matrix: one row per field named in <see cref="Rows"/> (every field of the group when it names none), one column per option. Every row field is an enum; the columns are the longest option list, and a field with fewer options
     /// (in the same order) has the missing columns blocked, never selectable; the stored value is the row's threshold, and a cell is filled from the first column up to and including the threshold.
     /// <see cref="None"/> is the option that fills nothing; it is drawn as a column of its own, at the end of the list it is in (first or last), and the bars grow from that end.
     /// </summary>
@@ -84,6 +84,10 @@ namespace DW2ModLauncher.Core.Models
         public const string LadderKind = "ladder";
 
         public string Kind { get; set; }
+        /// <summary>The keys of the fields that are rows of the matrix; null or empty: every field of the group. The group's other fields are drawn as ordinary fields, above or below the matrix by their place in the file.</summary>
+        public List<string> Rows { get; set; }
+        /// <summary>Whether the setting is a row of the matrix.</summary>
+        public bool IsRow(string key) { return Rows == null || Rows.Count == 0 || Rows.Exists(r => string.Equals(r, key, StringComparison.OrdinalIgnoreCase)); }
         /// <summary>The option meaning "no column filled"; it must be the first or last option, is a column of its own, and is filled only while the row holds it.</summary>
         public string None { get; set; }
         /// <summary>Short column headings by option ({"Close ally": "CA"}); the full option text becomes the heading's tooltip. Options without an entry show in full.</summary>

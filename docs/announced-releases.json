@@ -1,5 +1,5 @@
 {
-  "announced": "1.1.22",
-  "last": "## DW2 Mod Launcher 1.1.22\n- Publishing one mod shows the same progress screen as several, with Retry for what failed\n- New mod author setting: publish new mods as public (off by default)\n- Publishing waits and tries again when Steam says it is being asked too often\n- Publishing is faster: Steam and GitHub uploads run at the same time, and mods others depend on go first\n- Added a Spanish (es) translation of the launcher & launcher in-game widget\n- Added a Polish (pl) translation of the launcher & launcher in-game widget (h/t slavetti)\n",
-  "recordedUtc": "2026-12-31T19:56:34+00:00"
+  "announced": "1.1.23",
+  "last": "## DW2 Mod Launcher 1.1.23\n- Filter the mod list by tags\n- Click a mod's picture in the details pane to open it in your image editor\n- New Enabled and Disabled mod list filters; Enabled still allows dragging\n- The filter row now spans the whole window and wraps as needed\n- A settings table can now share its section with ordinary settings\n",
+  "recordedUtc": "2027-01-01T22:59:06+00:00"
 }

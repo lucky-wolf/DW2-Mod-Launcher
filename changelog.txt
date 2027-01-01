@@ -1,5 +1,12 @@
 ## Unreleased
 
+## 1.1.23 (2027-01-01)
+- Filter the mod list by tags
+- Click a mod's picture in the details pane to open it in your image editor
+- New Enabled and Disabled mod list filters; Enabled still allows dragging
+- The filter row now spans the whole window and wraps as needed
+- A settings table can now share its section with ordinary settings
+
 ## 1.1.22 (2026-12-31)
 - Publishing one mod shows the same progress screen as several, with Retry for what failed
 - New mod author setting: publish new mods as public (off by default)

@@ -53,7 +53,7 @@ namespace DW2ModLauncher.Avalonia.Views
                     args.Handled = true;
                 }, RoutingStrategies.Tunnel);
             };
-            PreviewBorder.DoubleTapped += delegate { if (DataContext is MainViewModel m && m.OpenSteamPageCommand.CanExecute(null)) m.OpenSteamPageCommand.Execute(null); };
+            PreviewBorder.Tapped += delegate { if (DataContext is MainViewModel m) m.EditPreviewImage(); };
             // Bring the remembered selection into view once the list has been laid out (a restored row can be far down).
             Loaded += delegate { global::Avalonia.Threading.Dispatcher.UIThread.Post(() => ScrollToSelection(true), global::Avalonia.Threading.DispatcherPriority.Background); };
             DataContextChanged += delegate
@@ -284,7 +284,7 @@ namespace DW2ModLauncher.Avalonia.Views
             if (!dragging)
             {
                 if (Math.Abs(now.X - pressPoint.X) < DragThreshold && Math.Abs(now.Y - pressPoint.Y) < DragThreshold) return;
-                if (DataContext is MainViewModel filtered && filtered.IsFiltering)
+                if (DataContext is MainViewModel filtered && !filtered.CanDragRows)
                 {
                     dragRow = null;
                     filtered.SetStatus(filtered.L["DragNeedsNoFilter"]);

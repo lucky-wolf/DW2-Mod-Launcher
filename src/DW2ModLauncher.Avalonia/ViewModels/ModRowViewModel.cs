@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Input;
 using Avalonia.Media.Imaging;
@@ -41,8 +43,11 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsMatch { get { return isMatch; } set { Set(ref isMatch, value); } }
 
         /// <summary>True when the row passes the filter: a blank needle matches all; otherwise name, author, source or folder name must contain it.</summary>
-        public bool Matches(string needle, bool localOnly, bool modifiedOnly = false, bool newOnly = false, bool ownOnly = false)
+        public bool Matches(string needle, bool localOnly, bool modifiedOnly = false, bool newOnly = false, bool ownOnly = false, bool enabledOnly = false, bool disabledOnly = false, IReadOnlyCollection<string> anyTags = null)
         {
+            if (anyTags != null && anyTags.Count > 0 && (Mod.Tags == null || !anyTags.Any(Mod.Tags.Contains))) return false;
+            if (enabledOnly && !Enabled) return false;
+            if (disabledOnly && Enabled) return false;
             if (localOnly && Mod.IsWorkshop) return false;
             if (modifiedOnly && !IsModified) return false;
             if (newOnly && !IsNew) return false;

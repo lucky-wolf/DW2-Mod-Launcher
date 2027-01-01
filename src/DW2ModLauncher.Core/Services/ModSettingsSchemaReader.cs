@@ -287,13 +287,17 @@ namespace DW2ModLauncher.Core.Services
         private static void ValidateLadder(ModSettingsGroup group, ModSettingsLayout layout, string path)
         {
             string head = "settings.schema.json: group '" + group.Name + "' is a ladder, but ";
-            foreach (ModSettingsField field in group.Fields)
+            foreach (string key in layout.Rows ?? new List<string>())
+                if (!group.Fields.Exists(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException(head + "'rows' names '" + key + "', which is not a setting of the group: " + path);
+            List<ModSettingsField> rows = group.Fields.Where(f => layout.IsRow(f.Key)).ToList();
+            foreach (ModSettingsField field in rows)
                 if (!string.Equals(field.Type, "enum", StringComparison.OrdinalIgnoreCase) || field.Options == null || field.Options.Count == 0)
                     throw new InvalidDataException(head + "field '" + field.Key + "' is not an enum with options: " + path);
             // the columns are the longest option list; a row with fewer options leaves the rest of its cells blocked, so it must keep the same order
-            ModSettingsField widest = group.Fields.OrderByDescending(f => f.Options.Count).First();
+            ModSettingsField widest = rows.OrderByDescending(f => f.Options.Count).First();
             List<string> options = widest.Options;
-            foreach (ModSettingsField field in group.Fields)
+            foreach (ModSettingsField field in rows)
                 if (!IsSubsequence(field.Options, options))
                     throw new InvalidDataException(head + "the options of field '" + field.Key + "' are not in the order of '" + widest.Key + "' (a row may leave options out, not reorder or add them): " + path);
             if (string.IsNullOrWhiteSpace(layout.None) || !options.Contains(layout.None, StringComparer.OrdinalIgnoreCase))
