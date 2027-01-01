@@ -44,6 +44,12 @@ namespace DW2ModLauncher.Core.Models
         public bool NewModsOnly { get; set; }
         /// <summary>The mod list shows only the player's own mods.</summary>
         public bool OwnModsOnly { get; set; }
+        /// <summary>The mod list shows only enabled mods.</summary>
+        public bool EnabledModsOnly { get; set; }
+        /// <summary>The mod list shows only mods that are not enabled.</summary>
+        public bool DisabledModsOnly { get; set; }
+        /// <summary>The tags ticked in the mod list's tag filter: a mod with any of them is shown.</summary>
+        public List<string> TagFilter { get; set; }
         /// <summary>Whether the details pane's conflict list is open; one choice for every mod.</summary>
         public bool ConflictsExpanded { get; set; }
         /// <summary>Whether the details pane's caution list is open; one choice for every mod.</summary>

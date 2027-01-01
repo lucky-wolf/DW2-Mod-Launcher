@@ -9,6 +9,8 @@ namespace DW2ModLauncher.Core.Services
     {
         void OpenFolder(string path);
         void OpenFile(string path);
+        /// <summary>Opens the file in the program registered for editing it; where there is none, in the one that opens it.</summary>
+        void EditFile(string path);
         void OpenUrl(string url);
         /// <summary>Opens the file's folder with the file selected (Windows); systems that cannot select a file open the folder.</summary>
         void RevealFile(string path);
@@ -45,6 +47,18 @@ namespace DW2ModLauncher.Core.Services
             Process.Start(start);
         }
 
+        public void EditFile(string path)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(Path.GetFullPath(path)) { Verb = "edit", UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                OpenFile(path); // no "edit" verb for this file type
+            }
+        }
+
         public void OpenUrl(string url)
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -61,6 +75,7 @@ namespace DW2ModLauncher.Core.Services
     {
         public void OpenFolder(string path) { XdgOpen(Path.GetFullPath(path)); }
         public void OpenFile(string path) { XdgOpen(path); }
+        public void EditFile(string path) { XdgOpen(path); }
         public void OpenUrl(string url) { XdgOpen(url); }
         public void RevealFile(string path) { XdgOpen(Path.GetDirectoryName(Path.GetFullPath(path))); }
 

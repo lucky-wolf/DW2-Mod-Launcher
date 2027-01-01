@@ -378,7 +378,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
     }
 
     /// <summary>
-    /// A group drawn as a ladder matrix (the schema's "_layouts" entry): columns are the widest row's options in the order the schema lists them,
+    /// The ladder matrix of a group (the schema's "_layouts" entry): columns are the widest row's options in the order the schema lists them,
     /// rows are the fields. Column text comes from the first field's option translations, as the columns are the widest row's options.
     /// </summary>
     public class LadderViewModel
@@ -440,20 +440,21 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             if (layout != null)
             {
                 if (l == null) throw new System.ArgumentException("A ladder group needs the launcher's strings for its tooltips.", nameof(l));
-                ladder = new LadderViewModel(heading, layout, fields, l, translation ?? ModSettingsTranslation.None);
+                ladder = new LadderViewModel(heading, layout, fields.Where(f => layout.IsRow(f.Key)).ToList(), l, translation ?? ModSettingsTranslation.None);
+                ladderLayout = layout;
             }
             Refresh(false);
         }
 
         private readonly LadderViewModel ladder;
-        /// <summary>The group is drawn as a ladder matrix (rows = fields, columns = options) instead of the field list.</summary>
+        private readonly ModSettingsLayout ladderLayout;
+        /// <summary>Some or all of the group's fields are drawn as a ladder matrix (rows = fields, columns = options), a block among the others.</summary>
         public bool IsLadder { get { return ladder != null; } }
         public LadderViewModel Ladder { get { return ladder; } }
         // While a search is on, every group with matches is drawn open (its collapsed state is kept for afterwards).
         private bool searching;
         private bool IsOpen { get { return isExpanded || searching; } }
-        public bool ShowFieldList { get { return IsOpen && !IsLadder; } }
-        public bool ShowLadder { get { return IsOpen && IsLadder; } }
+        public bool ShowFieldList { get { return IsOpen; } }
 
         /// <summary>The schema's group name; also what the launcher remembers collapsed groups by.</summary>
         public string Heading { get; }
@@ -478,7 +479,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsExpanded
         {
             get { return isExpanded; }
-            set { if (Set(ref isExpanded, value)) { Raise(nameof(Chevron)); Raise(nameof(ShowDescription)); Raise(nameof(ShowFieldList)); Raise(nameof(ShowLadder)); } }
+            set { if (Set(ref isExpanded, value)) { Raise(nameof(Chevron)); Raise(nameof(ShowDescription)); Raise(nameof(ShowFieldList)); } }
         }
         public bool ShowDescription { get { return IsOpen && HasDescription; } }
         public string Chevron { get { return IsOpen ? "▾" : "▸"; } }
@@ -489,7 +490,7 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public bool IsShown { get { return Fields.Count > 0; } }
 
         /// <summary>
-        /// What the field list is drawn from, in order: a <see cref="FieldRunViewModel"/> for each run of ordinary fields (the two-column grid) and a bare
+        /// What the field list is drawn from, in order: the <see cref="LadderViewModel"/> where the group has one, a <see cref="FieldRunViewModel"/> for each run of ordinary fields (the two-column grid) and a bare
         /// <see cref="SettingFieldViewModel"/> for each choice drawn as radio buttons, which takes a full-width block of its own.
         /// </summary>
         public ObservableCollection<object> Blocks { get; } = new ObservableCollection<object>();
@@ -511,16 +512,23 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 Raise(nameof(Chevron));
                 Raise(nameof(ShowDescription));
                 Raise(nameof(ShowFieldList));
-                Raise(nameof(ShowLadder));
             }
             Fields.Clear();
             foreach (SettingFieldViewModel field in allFields)
                 if ((showHidden || !field.IsHiddenField) && (!nowSearching || groupHit || field.Matches(needle))) Fields.Add(field);
-            ladder?.Show(Fields);
+            List<SettingFieldViewModel> ladderRows = Fields.Where(f => ladderLayout != null && ladderLayout.IsRow(f.Key)).ToList();
+            ladder?.Show(ladderRows);
             Blocks.Clear();
             FieldRunViewModel run = null;
             foreach (SettingFieldViewModel field in Fields)
             {
+                // the matrix takes the place of its first shown row
+                if (ladderRows.Contains(field))
+                {
+                    if (field == ladderRows[0]) Blocks.Add(ladder);
+                    run = null;
+                    continue;
+                }
                 if (field.IsRadio)
                 {
                     Blocks.Add(field);

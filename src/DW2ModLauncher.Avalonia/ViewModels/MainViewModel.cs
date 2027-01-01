@@ -1265,6 +1265,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
                 row.RefreshFromMod();
                 row.CompatIssueTip = CompatIssueText(row.Mod);
             }
+            if ((EnabledModsOnly || DisabledModsOnly) && Mods.Any(r => r.IsMatch != RowMatches(r))) ApplyFilter();
+            RefreshFilterCounts();
             Settings?.RaiseDirty();
             ShowDetails();
         }
@@ -1372,25 +1374,124 @@ namespace DW2ModLauncher.Avalonia.ViewModels
             }
         }
 
-        /// <summary>The four filter boxes act as radio buttons: ticking one clears the others (ticking it again shows every mod).</summary>
+        /// <summary>Show only enabled mods.</summary>
+        public bool EnabledModsOnly
+        {
+            get { return settings.EnabledModsOnly; }
+            set
+            {
+                if (settings.EnabledModsOnly == value) return;
+                settings.EnabledModsOnly = value;
+                if (value) ClearOtherFilters(nameof(EnabledModsOnly));
+                SaveSettings();
+                Raise();
+                ApplyFilter();
+                Raise(nameof(IsFiltering));
+            }
+        }
+
+        /// <summary>Show only mods that are not enabled.</summary>
+        public bool DisabledModsOnly
+        {
+            get { return settings.DisabledModsOnly; }
+            set
+            {
+                if (settings.DisabledModsOnly == value) return;
+                settings.DisabledModsOnly = value;
+                if (value) ClearOtherFilters(nameof(DisabledModsOnly));
+                SaveSettings();
+                Raise();
+                ApplyFilter();
+                Raise(nameof(IsFiltering));
+            }
+        }
+
+        /// <summary>The filter boxes act as radio buttons: ticking one clears the others (ticking it again shows every mod).</summary>
         private void ClearOtherFilters(string keep)
         {
+            if (keep != nameof(EnabledModsOnly) && settings.EnabledModsOnly) { settings.EnabledModsOnly = false; Raise(nameof(EnabledModsOnly)); }
+            if (keep != nameof(DisabledModsOnly) && settings.DisabledModsOnly) { settings.DisabledModsOnly = false; Raise(nameof(DisabledModsOnly)); }
             if (keep != nameof(LocalModsOnly) && settings.LocalModsOnly) { settings.LocalModsOnly = false; Raise(nameof(LocalModsOnly)); }
             if (keep != nameof(ModifiedModsOnly) && settings.ModifiedModsOnly) { settings.ModifiedModsOnly = false; Raise(nameof(ModifiedModsOnly)); }
             if (keep != nameof(NewModsOnly) && settings.NewModsOnly) { settings.NewModsOnly = false; Raise(nameof(NewModsOnly)); }
             if (keep != nameof(OwnModsOnly) && settings.OwnModsOnly) { settings.OwnModsOnly = false; Raise(nameof(OwnModsOnly)); }
         }
 
-        /// <summary>Whether any filter hides rows; dragging is off then, since a drop position among hidden rows would be ambiguous.</summary>
-        public bool IsFiltering { get { return FilterText.Trim().Length > 0 || LocalModsOnly || ModifiedModsOnly || NewModsOnly || OwnModsOnly; } }
+        /// <summary>The tags of the installed mods, as the tick boxes of the tag filter.</summary>
+        public ObservableCollection<TagChoiceViewModel> TagChoices { get; } = new ObservableCollection<TagChoiceViewModel>();
+        public bool HasTagChoices { get { return TagChoices.Count > 0; } }
+        public bool HasNoTagChoices { get { return TagChoices.Count == 0; } }
+        public bool HasTagFilter { get { return ActiveTags().Count > 0; } }
+        /// <summary>The tags narrowing the list, as the line beside the tag button.</summary>
+        public string TagFilterText { get { return string.Join(T("ListSeparator"), ActiveTags()); } }
+        public RelayCommand ClearTagFilterCommand { get { return clearTagFilterCommand ??= new RelayCommand(ClearTagFilter); } }
+        private RelayCommand clearTagFilterCommand;
+
+        /// <summary>The ticked tags some installed mod has; a remembered tag that none has does not empty the list.</summary>
+        private List<string> ActiveTags()
+        {
+            return TagChoices.Where(c => c.IsChecked).Select(c => c.Tag).ToList();
+        }
+
+        /// <summary>Rebuilds the tag boxes when the installed mods' tags (or their counts) have changed.</summary>
+        private void RefreshTagChoices()
+        {
+            List<(string Tag, int Count)> now = Mods.SelectMany(r => r.Mod.Tags ?? new List<string>())
+                .GroupBy(t => t, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (g.Key, g.Count())).ToList();
+            if (now.SequenceEqual(TagChoices.Select(c => (c.Tag, c.Count)))) return;
+            TagChoices.Clear();
+            foreach ((string tag, int count) in now)
+                TagChoices.Add(new TagChoiceViewModel(tag, count, settings.TagFilter?.Contains(tag) == true, TagChoiceChanged));
+            Raise(nameof(HasTagChoices));
+            Raise(nameof(HasNoTagChoices));
+            RaiseTagFilter();
+        }
+
+        private void TagChoiceChanged(TagChoiceViewModel choice)
+        {
+            settings.TagFilter ??= new List<string>();
+            settings.TagFilter.Remove(choice.Tag);
+            if (choice.IsChecked) settings.TagFilter.Add(choice.Tag);
+            SaveSettings();
+            RaiseTagFilter();
+            ApplyFilter();
+        }
+
+        private void ClearTagFilter()
+        {
+            foreach (TagChoiceViewModel choice in TagChoices) choice.IsChecked = false;
+        }
+
+        private void RaiseTagFilter()
+        {
+            Raise(nameof(HasTagFilter));
+            Raise(nameof(TagFilterText));
+            Raise(nameof(IsFiltering));
+        }
+
+        /// <summary>Opens the selected mod's picture in the image editor.</summary>
+        public void EditPreviewImage()
+        {
+            string path = selectedRow?.Mod.PreviewImage;
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+            try { PlatformShell.Create().EditFile(path); }
+            catch (Exception ex) { var _ = Dialogs.ShowMessageAsync(ex.Message, "DW2 Mod Launcher"); }
+        }
+
+        /// <summary>Whether any filter hides rows.</summary>
+        public bool IsFiltering { get { return FilterText.Trim().Length > 0 || LocalModsOnly || ModifiedModsOnly || NewModsOnly || OwnModsOnly || EnabledModsOnly || DisabledModsOnly || HasTagFilter; } }
+
+        /// <summary>Whether rows can be dragged: with nothing hidden, or with only the Enabled box ticked, which shows exactly the ordered rows at the top of the list.</summary>
+        public bool CanDragRows { get { return !IsFiltering || (EnabledModsOnly && FilterText.Trim().Length == 0 && !HasTagFilter); } }
 
         private bool RowMatches(ModRowViewModel row)
         {
-            return row.Matches(FilterText.Trim(), LocalModsOnly, ModifiedModsOnly, NewModsOnly, OwnModsOnly);
+            return row.Matches(FilterText.Trim(), LocalModsOnly, ModifiedModsOnly, NewModsOnly, OwnModsOnly, EnabledModsOnly, DisabledModsOnly, ActiveTags());
         }
 
         private void ApplyFilter()
         {
+            RefreshTagChoices();
             foreach (ModRowViewModel row in Mods) row.IsMatch = RowMatches(row);
             SyncVisibleMods();
             // Rows came or went around the selection: bring it back to the middle of the list.
@@ -1401,6 +1502,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         /// <summary>How many mods each filter would show on its own (whatever else is ticked or typed), for the labels beside the filter boxes.</summary>
         private void RefreshFilterCounts()
         {
+            Raise(nameof(EnabledFilterLabel));
+            Raise(nameof(DisabledFilterLabel));
             Raise(nameof(LocalFilterLabel));
             Raise(nameof(ModifiedFilterLabel));
             Raise(nameof(NewFilterLabel));
@@ -1413,6 +1516,8 @@ namespace DW2ModLauncher.Avalonia.ViewModels
         public string NewPlaySubtitle { get { return T("NewPlaySubtitle", ("Count", Mods.Count(r => r.IsNew))); } }
         public bool HasNewPlaySubtitle { get { return IsGameIdle && Mods.Any(r => r.IsNew); } }
 
+        public string EnabledFilterLabel { get { return T("EnabledFilterLabel", ("Count", Mods.Count(r => r.Enabled))); } }
+        public string DisabledFilterLabel { get { return T("DisabledFilterLabel", ("Count", Mods.Count(r => !r.Enabled))); } }
         public string LocalFilterLabel { get { return T("LocalFilterLabel", ("Count", Mods.Count(r => !r.Mod.IsWorkshop))); } }
         public string ModifiedFilterLabel { get { return T("ModifiedFilterLabel", ("Count", Mods.Count(r => r.IsModified))); } }
         public string NewFilterLabel { get { return T("NewFilterLabel", ("Count", Mods.Count(r => r.IsNew))); } }

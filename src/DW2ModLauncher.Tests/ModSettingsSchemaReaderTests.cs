@@ -248,6 +248,21 @@ namespace DW2ModLauncher.Tests
         ]";
 
         [Fact]
+        public void Read_LadderRowsLeaveOtherFieldsOfTheGroup()
+        {
+            const string group = @"""Rules"": [
+                { ""key"": ""Table"", ""type"": ""bool"", ""label"": ""Table"" },
+                { ""key"": ""A"", ""type"": ""enum"", ""label"": ""A"", ""options"": [""Low"", ""High"", ""Never""] } ]";
+            var schema = ReadSchema("{ " + group + @", ""_layouts"": { ""Rules"": { ""kind"": ""ladder"", ""none"": ""Never"", ""rows"": [""A""] } } }");
+            ModSettingsLayout layout = schema.Groups.Find(g => g.Name == "Rules").Layout;
+            Assert.True(layout.IsRow("A"));
+            Assert.False(layout.IsRow("Table"));
+
+            var ex = Assert.Throws<InvalidDataException>(() => ReadSchema("{ " + group + @", ""_layouts"": { ""Rules"": { ""kind"": ""ladder"", ""none"": ""Never"", ""rows"": [""B""] } } }"));
+            Assert.Contains("'rows' names 'B'", ex.Message);
+        }
+
+        [Fact]
         public void Read_ParsesLadderLayout()
         {
             var schema = ReadSchema("{ " + LadderGroup + @", ""_layouts"": { ""Rules"": { ""kind"": ""ladder"", ""none"": ""Never"", ""short"": { ""High"": ""H"" } } } }");

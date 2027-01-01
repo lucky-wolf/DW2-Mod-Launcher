@@ -12,6 +12,10 @@
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="3*" MinWidth="220" />
     </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
 
     <!-- List. Its toolbar row shares a height with the empty row above the splitter and details pane, so they start level with the list. -->
     <Grid Grid.Column="0">
@@ -19,7 +23,6 @@
         <RowDefinition Height="Auto" SharedSizeGroup="Toolbar" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" SharedSizeGroup="Filter" />
       </Grid.RowDefinitions>
       <Grid Name="ToolbarGrid" Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
         <Button Grid.Column="5" Classes="accent" HorizontalAlignment="Center" IsVisible="{Binding CatalogEnabled}" Command="{Binding BrowseCatalogCommand}" Padding="10,6" ToolTip.Tip="{Binding L[CatalogBrowseTooltip]}">
@@ -188,22 +191,6 @@
           <Border Name="DropLine" IsVisible="False" Height="2" CornerRadius="1" Background="White" />
         </Canvas>
       </Grid>
-
-      <!-- Filter: under the list, out of the way. -->
-      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
-        <TextBox Name="FilterBox" Grid.Column="0" Text="{Binding FilterText}" Watermark="{Binding L[FilterModsPlaceholder]}">
-          <TextBox.InnerRightContent>
-            <Button Name="ClearFilterButton" IsVisible="{Binding HasFilterText}" Command="{Binding ClearFilterCommand}" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,2,0" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="{Binding L[ClearFilterTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0">
-              <!-- PathIcon only fills, and an X made of open lines has no area to fill, so stroke a Path instead. -->
-              <Path Width="10" Height="10" Stretch="Uniform" Data="M1,1 L11,11 M11,1 L1,11" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" />
-            </Button>
-          </TextBox.InnerRightContent>
-        </TextBox>
-        <CheckBox Grid.Column="1" Margin="14,0,0,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding LocalFilterLabel}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="2" Margin="14,0,0,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding ModifiedFilterLabel}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="3" Margin="14,0,0,0" IsChecked="{Binding NewModsOnly}" Content="{Binding NewFilterLabel}" ToolTip.Tip="{Binding L[NewModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-        <CheckBox Grid.Column="4" Margin="14,0,0,0" IsChecked="{Binding OwnModsOnly}" Content="{Binding OwnFilterLabel}" ToolTip.Tip="{Binding L[OwnModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
-      </Grid>
     </Grid>
 
     <!-- A GridSplitter resizes the columns of its own parent grid, so it sits directly in RootGrid; its top margin (set in code)
@@ -220,8 +207,6 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" SharedSizeGroup="Toolbar" />
         <RowDefinition Height="*" />
-        <!-- Empty: as tall as the filter row under the list, so the pane ends level with the list. -->
-        <RowDefinition Height="Auto" SharedSizeGroup="Filter" />
       </Grid.RowDefinitions>
     <Border Name="DetailsPane" Grid.Row="1" Background="{StaticResource Dw2PanelAlt}" BorderBrush="{StaticResource Dw2Blue}" BorderThickness="1" Padding="14">
       <Panel>
@@ -231,7 +216,7 @@
       <ScrollViewer IsVisible="{Binding HasSelection}" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="0,0,10,0">
         <!-- Just the picture: as wide as the pane, as tall as its own proportions make it (at most 420, then it shrinks to fit), no backdrop. -->
-        <Border Name="PreviewBorder" MaxHeight="420">
+        <Border Name="PreviewBorder" MaxHeight="420" Background="Transparent" ToolTip.Tip="{Binding L[PreviewEditTooltip]}">
           <Image Source="{Binding Preview}" Stretch="Uniform" Cursor="Hand" />
         </Border>
         <TextBlock Classes="subheading" Margin="0,14,0,8" TextTrimming="CharacterEllipsis" Text="{Binding DetailTitle}" />
@@ -317,5 +302,52 @@
       </Panel>
     </Border>
     </Grid>
+
+    <!-- Filter: under the list and the details pane, the full width of the view: search and tags, then the boxes, which wrap onto further lines as needed. -->
+    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0" Spacing="4">
+      <DockPanel>
+        <TextBox Name="FilterBox" DockPanel.Dock="Left" Width="400" Margin="0,0,14,0" Text="{Binding FilterText}" Watermark="{Binding L[FilterModsPlaceholder]}">
+          <TextBox.InnerRightContent>
+            <Button Name="ClearFilterButton" IsVisible="{Binding HasFilterText}" Command="{Binding ClearFilterCommand}" Background="Transparent" BorderThickness="0" Padding="6,4" Margin="0,0,2,0" VerticalAlignment="Center" Focusable="False" ToolTip.Tip="{Binding L[ClearFilterTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0">
+              <!-- PathIcon only fills, and an X made of open lines has no area to fill, so stroke a Path instead. -->
+              <Path Width="10" Height="10" Stretch="Uniform" Data="M1,1 L11,11 M11,1 L1,11" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" />
+            </Button>
+          </TextBox.InnerRightContent>
+        </TextBox>
+        <Button DockPanel.Dock="Left" Margin="0,0,14,0" Padding="10,6" VerticalAlignment="Center" ToolTip.Tip="{Binding L[TagFilterTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <!-- "label" (tag) icon, Material Design Icons, Apache-2.0 -->
+            <PathIcon Width="16" Height="16" Data="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="TopEdgeAlignedLeft">
+              <StackPanel Spacing="8" MinWidth="180">
+                <TextBlock IsVisible="{Binding HasNoTagChoices}" Text="{Binding L[TagFilterNone]}" />
+                <ScrollViewer MaxHeight="360" IsVisible="{Binding HasTagChoices}">
+                  <ItemsControl ItemsSource="{Binding TagChoices}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:TagChoiceViewModel">
+                        <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Label}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+                <Button IsVisible="{Binding HasTagFilter}" Command="{Binding ClearTagFilterCommand}" Content="{Binding L[TagFilterClear]}" Padding="10,2" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <!-- The ticked tags, read only, over the rest of the line. -->
+        <TextBlock VerticalAlignment="Center" Foreground="{StaticResource Dw2Gold}" TextTrimming="CharacterEllipsis" Text="{Binding TagFilterText}" ToolTip.Tip="{Binding TagFilterText}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+      </DockPanel>
+      <WrapPanel>
+        <CheckBox Margin="0,0,14,0" IsChecked="{Binding EnabledModsOnly}" Content="{Binding EnabledFilterLabel}" ToolTip.Tip="{Binding L[EnabledModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Margin="0,0,14,0" IsChecked="{Binding DisabledModsOnly}" Content="{Binding DisabledFilterLabel}" ToolTip.Tip="{Binding L[DisabledModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Margin="0,0,14,0" IsChecked="{Binding LocalModsOnly}" Content="{Binding LocalFilterLabel}" ToolTip.Tip="{Binding L[LocalModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Margin="0,0,14,0" IsChecked="{Binding ModifiedModsOnly}" Content="{Binding ModifiedFilterLabel}" ToolTip.Tip="{Binding L[ModifiedModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Margin="0,0,14,0" IsChecked="{Binding NewModsOnly}" Content="{Binding NewFilterLabel}" ToolTip.Tip="{Binding L[NewModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+        <CheckBox Margin="0,0,14,0" IsChecked="{Binding OwnModsOnly}" Content="{Binding OwnFilterLabel}" ToolTip.Tip="{Binding L[OwnModsOnlyTooltip]}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-8" ToolTip.HorizontalOffset="0" />
+      </WrapPanel>
+    </StackPanel>
   </Grid>
 </UserControl>
